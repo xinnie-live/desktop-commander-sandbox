@@ -108,6 +108,7 @@ const CONTENTS = [
   'tests/console-run-log.test.mjs',
   'tests/console-startup.test.mjs',
   'tests/console-ui.test.mjs',
+  'tests/console-unsaved-workspace.test.mjs',
   'tests/doctor-dependencies.test.mjs',
   'tests/extracted-helpers.test.mjs',
   'tests/i18n.test.mjs',

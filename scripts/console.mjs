@@ -644,14 +644,23 @@ function activateWorkspace(selection, readOnly = WORKSPACE_READ_ONLY) {
 
 async function refreshExternalWorkspaceProfiles() {
   const diskProfiles = await readWorkspaceProfiles(WORKSPACE_PROFILES_FILE);
-  if (!diskProfiles || JSON.stringify(diskProfiles) === JSON.stringify(savedWorkspaceProfiles)) return false;
+  // The in-memory profiles may also contain an unsaved, explicitly selected
+  // workspace. Compare against the last disk revision, not that augmented copy;
+  // it remains merged in savedWorkspaceProfiles until saved or externally deleted
+  // (and is persisted if another profile mutation is saved from this session).
+  if (!diskProfiles || JSON.stringify(diskProfiles) === persistedProfileRevision) return false;
   if (workspaceTransition || activeJob || activePickerChild) throw new Error('另一控制进程已修改工作区；请先完成当前设备操作或文件夹选择，再重试。');
   const workspace = EXPLICIT_WORKSPACE || diskProfiles.activeWorkspace;
-  const profile = diskProfiles.workspaces[workspace];
+  const previousDiskProfiles = persistedProfileRevision ? JSON.parse(persistedProfileRevision) : null;
+  const unsavedSelection = EXPLICIT_WORKSPACE && !previousDiskProfiles?.workspaces[workspace]
+    && !diskProfiles.deletedWorkspaces.includes(workspace);
+  const profile = diskProfiles.workspaces[workspace] || (unsavedSelection && savedWorkspaceProfiles.workspaces[workspace]);
   if (!profile) throw new Error('当前指定的工作区已被另一控制进程删除；请重新启动控制台。');
   const selection = await identifyWorkspaceDirectory(WORKSPACE_ROOT, profile.directory, { allowMissing: true, allowInaccessible: true });
-  savedWorkspaceProfiles = diskProfiles;
   persistedProfileRevision = JSON.stringify(diskProfiles);
+  savedWorkspaceProfiles = diskProfiles.workspaces[workspace]
+    ? diskProfiles
+    : { ...diskProfiles, workspaces: { ...diskProfiles.workspaces, [workspace]: profile } };
   activateWorkspace({ ...selection, workspace, label: profile.label }, profile.readOnly);
   EXTRA_MOUNTS = profile.mounts.map((mount) => ({ ...mount }));
   DRAFT_EXTRA_MOUNTS = EXTRA_MOUNTS.map((mount) => ({ ...mount }));
