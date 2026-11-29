@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability / 私下报告安全漏洞
+    url: https://github.com/xinnie-live/desktop-commander-sandbox/security/advisories/new
+    about: Do not open public issues or paste device codes, authorization links, or real run logs. / 请勿在公开 issue 提交安全问题或贴入设备码、授权链接和真实运行日志。

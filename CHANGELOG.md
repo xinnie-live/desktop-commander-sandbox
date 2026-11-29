@@ -4,12 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Document Gemini custom connector setup, troubleshooting, and scoped trial findings across bilingual README, Usage, AI Workflow, Security Policy, console copy, and package metadata.
+- Add a direct "View device authorization" reopen control while an unverified device challenge remains active.
+- Add GitHub issue template routing for private security advisories, a structured platform verification template, and a Contributor Covenant code of conduct.
+
+### Fixed
+
+- Fix scrolling inside the workspace editor dialog.
+- Track device authorization challenge state by official status lines, challenge version, and expiration so dismissed prompts do not repeat after refresh, new challenges still prompt, and closing a stale prompt reconciles silently on 409.
+- Keep an unsaved `--workspace` selection stable when checking external workspace-profile updates without ignoring real external edits or deletions.
+
 ## [0.1.0]
 
 First distribution version. Platform acceptance limits in the README apply.
-
-- Use a fixed local console address (127.0.0.1:53707 by default) and guarded same-origin session setup so fresh tabs work without copying a credential. Keep per-start tokens and reject cross-origin requests; report port conflicts instead of silently choosing a new port.
-- Show the console’s D mark as the browser tab favicon.
 
 ### Added
 
@@ -25,8 +34,11 @@ First distribution version. Platform acceptance limits in the README apply.
 - Optional HTTP(S) proxy configuration.
 - English and Simplified Chinese UI and documentation.
 - Offline regression tests, CI on Linux, macOS, and Windows, and a workflow for publishing multi-architecture images from version tags.
+- Show the console’s D mark as the browser tab favicon.
 
 ### Changed
+
+- Use a fixed local console address (127.0.0.1:53707 by default) and guarded same-origin session setup so fresh tabs work without copying a credential. Keep per-start tokens and reject cross-origin requests; report port conflicts instead of silently choosing a new port.
 
 - Record the scoped Linux x86_64 retest and picker prerequisites, add the privilege-drop helper check to CI, and fix English workspace counts when the current folder is missing.
 

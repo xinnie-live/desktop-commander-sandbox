@@ -3,6 +3,7 @@
 **Let ChatGPT, Claude, or Gemini on the web work with your local files, organize documents, and run scripts — in a Docker sandbox with per-folder permissions for the host files you share.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/xinnie-live/desktop-commander-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/xinnie-live/desktop-commander-sandbox/actions/workflows/ci.yml)
 ![Node.js 22.12.0+](https://img.shields.io/badge/node-22.12.0%2B-339933)
 ![Docker](https://img.shields.io/badge/docker-compose%202.24.1%2B-2496ED)
 
@@ -20,7 +21,7 @@ A 13-second, 4K (3840 × 2160) walkthrough composed of current UI captures. Open
 
 Requirements: **Docker** with **Compose 2.24.1+**, and **Node.js 22.12.0+** (the host console has no npm dependencies).
 
-Download and extract the project ZIP from [Releases](https://github.com/xinnie-live/desktop-commander-sandbox/releases). Double-click `start.command` on macOS or `start.cmd` on Windows, or run `sh start.sh` on Linux. The launcher checks prerequisites and opens the console. Before the first release, use the same scripts in the source directory.
+Download and extract the project ZIP from [Releases](https://github.com/xinnie-live/desktop-commander-sandbox/releases). Double-click `start.command` on macOS or `start.cmd` on Windows, or run `sh start.sh` on Linux. The launcher checks prerequisites and opens the console.
 
 For command-line use or source builds, clone the repository and open the console.
 
