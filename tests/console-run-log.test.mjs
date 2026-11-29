@@ -7,6 +7,7 @@ import { request as httpRequest } from 'node:http';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
+import { advanceAuthorizationState, expireAuthorizationState } from '../scripts/run-log-security.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const CONSOLE = join(ROOT, 'scripts/console.mjs');
@@ -48,13 +49,25 @@ function authHeaders(origin) {
   };
 }
 
-async function prepareTestEnvironment({ largeOutput = false, holdOutput = false } = {}) {
+async function prepareTestEnvironment({ largeOutput = false, holdOutput = false, authorizationFlow = false } = {}) {
   testRoot = await mkdtemp(join(tmpdir(), 'rds-runlog-'));
   const bin = join(testRoot, 'bin');
   await mkdir(bin);
   const mockDocker = join(bin, 'docker');
 const mock = `#!/bin/sh\nprintf '%s\\n' "$*" >> "$RDS_RUNLOG_CALLS"\ncase "$*" in\n  *"ps --all"*) printf '[]\\n' ;;\n  *"image inspect"*) printf 'sha256:synthetic\\n' ;;\n  *"up --no-build"*)\n    if [ -n "$MOCK_DOCKER_STREAM_GATE" ]; then\n      trap 'exit 0' INT TERM\n      printf 'stream-first\\n'\n      while [ ! -e "$MOCK_DOCKER_STREAM_GATE/second" ]; do sleep 0.05; done\n      printf 'stream-second\\n'\n      while [ ! -e "$MOCK_DOCKER_STREAM_GATE/exit" ]; do sleep 0.05; done\n    elif [ "${'${MOCK_DOCKER_LARGE_OUTPUT:-0}'}" = "1" ]; then\n      dd if=/dev/zero bs=1048576 count=11 2>/dev/null\n    else\n      printf '%s\\n' 'Verify this device in your browser:' '${TEST_AUTH_URL}' 'Make sure code matches:' 'AB12-CD34' '- User: synthetic@example.invalid' '- Device ID: 12345678-abcd-4abc-8def-1234567890ab' '- Device Name: abcdef123456' 'Cannot access ${WORKSPACE_DIR}/private.txt'\n      printf 'long:'\n      i=0\n      while [ "$i" -lt 5000 ]; do printf x; i=$((i + 1)); done\n      printf '\\n'\n    fi\n    ;;\n  *) exit 0 ;;\nesac\n`;
-  await writeFile(mockDocker, mock, { mode: 0o700 });
+  const authMock = mock.replace('if [ -n "$MOCK_DOCKER_STREAM_GATE" ]; then', `if [ -n "$MOCK_AUTH_GATE" ]; then
+      trap 'exit 0' INT TERM
+      printf '%s\\n' 'remote-device-1  | [14:13:58] 1. Verify this device in your browser:'
+      printf '%s' 'remote-device-1  | [14:13:58] https://mcp.desktop'
+      sleep 0.05
+      printf '%s\\n' 'commander.app/verify-device?verify_device=true&user_code=AB12-CD34' 'remote-device-1  | [14:13:58] Code expires in 15 minutes.'
+      while [ ! -e "$MOCK_AUTH_GATE/verified" ]; do sleep 0.05; done
+      printf '%s\\n' 'remote-device-1  | [14:14:00] ✅ Device verified'
+      while [ ! -e "$MOCK_AUTH_GATE/next" ]; do sleep 0.05; done
+      printf '%s\\n' 'remote-device-1  | [14:14:01] 1. Verify this device in your browser:' 'remote-device-1  | [14:14:01] https://mcp.desktopcommander.app/device/verify?user_code=EF56-GH78' 'remote-device-1  | [14:14:01] Code expires in 15 minutes.'
+      while [ ! -e "$MOCK_AUTH_GATE/exit" ]; do sleep 0.05; done
+    elif [ -n "$MOCK_DOCKER_STREAM_GATE" ]; then`);
+  await writeFile(mockDocker, authMock, { mode: 0o700 });
   await chmod(mockDocker, 0o700);
   await mkdir(WORKSPACE_DIR, { recursive: true });
   // Existing synthetic folders must supply their own group access; the controller
@@ -72,6 +85,11 @@ const mock = `#!/bin/sh\nprintf '%s\\n' "$*" >> "$RDS_RUNLOG_CALLS"\ncase "$*" i
     const gate = join(testRoot, 'hold-output');
     await mkdir(gate);
     testEnv.MOCK_DOCKER_STREAM_GATE = gate;
+  }
+  if (authorizationFlow) {
+    const gate = join(testRoot, 'auth-gate');
+    await mkdir(gate);
+    testEnv.MOCK_AUTH_GATE = gate;
   }
   delete testEnv.REMOTE_DEVICE_PROJECT;
   delete testEnv.REMOTE_DEVICE_WORKSPACE;
@@ -138,6 +156,81 @@ const testWithFakeDocker = (name, run) => test(name, {
   skip: process.platform === 'win32' ? 'the synthetic Docker executable requires a POSIX shell' : false,
 }, run);
 
+test('authorization state follows challenge, verified and expiry status lines only', () => {
+  const job = { authorizationUrl: null, authorizationExpiresAt: null, authorizationVersion: 0 };
+  const line = (value, now = 1000) => advanceAuthorizationState(job, value, now);
+  line('remote-device-1  | [14:13:58] 1. Verify this device in your browser:');
+  line(`remote-device-1  | [14:13:58] ${TEST_AUTH_URL}`);
+  line('remote-device-1  | [14:13:58] Code expires in 2 minutes.');
+  assert.equal(job.authorizationUrl, TEST_AUTH_URL);
+  assert.equal(job.authorizationVersion, 1);
+  line('remote-device-1  | [14:14:00] Tool call returned: ✅ Device verified');
+  line('remote-device-1  | [14:14:00] Tool result: https://mcp.desktopcommander.app/device/verify?user_code=FAKE-1234');
+  assert.equal(job.authorizationUrl, TEST_AUTH_URL);
+  expireAuthorizationState(job, 120999);
+  assert.equal(job.authorizationUrl, TEST_AUTH_URL);
+  expireAuthorizationState(job, 121000);
+  assert.equal(job.authorizationUrl, null);
+  line('1. Verify this device in your browser:');
+  line('https://mcp.desktopcommander.app/device/verify?user_code=EF56-GH78');
+  assert.equal(job.authorizationVersion, 2);
+  line('remote-device-1  | [14:14:01] ✅ Device verified');
+  assert.equal(job.authorizationUrl, null);
+});
+
+testWithFakeDocker('dismissal survives refresh without claiming success; new challenges remain actionable', async () => {
+  await startConsole({ authorizationFlow: true });
+  const origin = `http://127.0.0.1:${server.port}`;
+  const headers = authHeaders(origin);
+  const started = await request(server.port, '/api/start', {
+    method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{}',
+  });
+  assert.equal(started.status, 202, started.body);
+  const gate = testEnv.MOCK_AUTH_GATE;
+  async function waitJob(predicate) {
+    const deadline = Date.now() + 5000;
+    do {
+      const response = await request(server.port, '/api/output', { headers });
+      const job = JSON.parse(response.body).job;
+      if (predicate(job)) return job;
+      await new Promise((resolveWait) => setTimeout(resolveWait, 30));
+    } while (Date.now() < deadline);
+    throw new Error('Timed out waiting for synthetic authorization state.');
+  }
+  const dismiss = (job, override = {}) => request(server.port, '/api/authorization-dismiss', {
+    method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
+    body: JSON.stringify({ runId: job.id, authorizationVersion: job.authorizationVersion, ...override }),
+  });
+  try {
+    let job = await waitJob((item) => item?.authorizationUrl === TEST_AUTH_URL);
+    assert.equal(job.authorizationVersion, 1);
+    assert.equal(job.authorizationDismissed, false);
+    const payload = JSON.stringify({ runId: job.id, authorizationVersion: job.authorizationVersion });
+    assert.equal((await request(server.port, '/api/authorization-dismiss', {
+      method: 'POST', headers: { ...headers, origin: 'https://example.invalid', 'content-type': 'application/json' }, body: payload,
+    })).status, 403);
+    assert.equal((await dismiss(job, { unexpected: 'value' })).status, 400);
+    assert.equal((await dismiss(job, { runId: '0000000000000000' })).status, 409);
+    assert.equal((await dismiss(job)).status, 200);
+    job = await waitJob((item) => item?.authorizationDismissed);
+    assert.equal(job.authorizationUrl, TEST_AUTH_URL, 'closing a prompt must not claim a successful authorization');
+    await writeFile(join(gate, 'verified'), '');
+    job = await waitJob((item) => item?.authorizationUrl === null);
+    await writeFile(join(gate, 'next'), '');
+    const next = await waitJob((item) => item?.authorizationVersion === 2 && item?.authorizationUrl);
+    assert.equal(next.authorizationDismissed, false);
+    assert.equal((await dismiss(job)).status, 409, 'an old prompt must not dismiss a later challenge');
+    await writeFile(join(gate, 'exit'), '');
+    await waitJob((item) => item?.phase === 'finished' && item?.authorizationUrl === null);
+    const logs = JSON.parse((await request(server.port, '/api/logs', { headers })).body).runs;
+    const saved = JSON.parse((await request(server.port, `/api/logs?id=${logs[0].id}`, { headers })).body).text;
+    assert.ok(saved.includes(TEST_AUTH_URL));
+    assert.ok(saved.includes('✅ Device verified'));
+  } finally {
+    for (const name of ['verified', 'next', 'exit']) await writeFile(join(gate, name), '');
+  }
+});
+
 testWithFakeDocker('shows and persists full container output including authorization data and long lines', async () => {
   await startConsole();
   const origin = `http://127.0.0.1:${server.port}`;
@@ -161,7 +254,7 @@ testWithFakeDocker('shows and persists full container output including authoriza
 
   const currentOutput = JSON.parse(output.body);
   assert.equal(currentOutput.job.phase, 'finished');
-  assert.equal(currentOutput.job.authorizationUrl, TEST_AUTH_URL);
+  assert.equal(currentOutput.job.authorizationUrl, null, 'a stopped job must not retain a live authorization prompt');
   assert.ok(output.body.includes(WORKSPACE_DIR));
   assert.ok(currentOutput.lines.some((line) => line.text === `Cannot access ${WORKSPACE_DIR}/private.txt`));
   const run = JSON.parse(logs.body).runs[0];

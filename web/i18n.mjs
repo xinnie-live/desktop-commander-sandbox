@@ -1,4 +1,5 @@
 const TRANSLATIONS = new Map(Object.entries({
+  '查看设备授权': 'View device authorization',
   '无法确认 Docker 状态。请启动 Docker Desktop 或 Linux Docker Engine，检查当前用户的 Docker 权限，并运行 npm run remote-device:doctor。恢复连接后页面会自动刷新；容器可能仍在运行。': 'Docker status is unavailable. Start Docker Desktop or Linux Docker Engine, check your Docker permissions, and run npm run remote-device:doctor. This page retries automatically; the container may still be running.',
   "镜像选项": "Image options",
   "我已完成授权，返回控制台": "I have authorized the device \u2014 return to console",

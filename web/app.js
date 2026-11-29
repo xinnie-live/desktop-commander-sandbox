@@ -119,7 +119,11 @@ let mountSnapshot = null;
 let mountsDirty = false;
 let transientOutput = '';
 let currentAuthorizationUrl = '';
+let currentAuthorizationVersion = 0;
+let currentAuthorizationDismissed = false;
 let authorizationPromptedRunId = null;
+let authorizationPromptedVersion = 0;
+let authorizationManuallyOpened = false;
 let currentRunId = null;
 let externalRunActive = false;
 let selectedRunId = null;
@@ -296,7 +300,9 @@ function renderJob(job) {
   if (job.kind === 'start') {
     const when = new Date(job.startedAt).toLocaleString(languagePicker.language === 'zh' ? 'zh-CN' : 'en-US');
     $('#current-run-label').textContent = `${job.workspace || $('#workspace-name').textContent} · ${when}${job.logFilename ? ` · ${job.logFilename}` : ''}`;
-    currentAuthorizationUrl = job.authorizationUrl || currentAuthorizationUrl;
+    currentAuthorizationUrl = job.authorizationUrl || '';
+    currentAuthorizationVersion = job.authorizationVersion || 0;
+    currentAuthorizationDismissed = job.authorizationDismissed === true;
     updateAuthorizationEntry();
     if (job.logError) showNotice(job.logError);
     if (job.outputCleared) {
@@ -1939,7 +1945,9 @@ function updateAuthorizationEntry() {
     const parsed = new URL(currentAuthorizationUrl);
     if (isSupportedAuthorizationUrl(parsed)) safeUrl = parsed.toString();
   } catch {}
+  $('#authorization-reopen').hidden = !safeUrl;
   if (!safeUrl) {
+    authorizationManuallyOpened = false;
     if (authorizationDialog.open) authorizationDialog.close();
     authorizationLink.removeAttribute('href');
     authorizationCode.textContent = '';
@@ -1952,13 +1960,39 @@ function updateAuthorizationEntry() {
   } catch {
     authorizationCode.textContent = '';
   }
-  if (currentRunId && authorizationPromptedRunId !== currentRunId) {
+  if (currentRunId && (authorizationPromptedRunId !== currentRunId || authorizationPromptedVersion !== currentAuthorizationVersion)) {
     authorizationPromptedRunId = currentRunId;
-    if (!authorizationDialog.open) openDialog(authorizationDialog);
+    authorizationPromptedVersion = currentAuthorizationVersion;
+    authorizationManuallyOpened = false;
+    resetAuthorizationFeedback();
+    if (!currentAuthorizationDismissed && !authorizationDialog.open) openDialog(authorizationDialog);
+  }
+  if (currentAuthorizationDismissed && !authorizationManuallyOpened && authorizationDialog.open) authorizationDialog.close();
+}
+
+async function dismissAuthorization() {
+  const runId = currentRunId;
+  const authorizationVersion = currentAuthorizationVersion;
+  authorizationManuallyOpened = false;
+  if (authorizationDialog.open) authorizationDialog.close();
+  if (!runId || !authorizationVersion) return;
+  try {
+    await api('/api/authorization-dismiss', { method: 'POST', keepalive: true, body: { runId, authorizationVersion } });
+    if (currentRunId === runId && currentAuthorizationVersion === authorizationVersion) currentAuthorizationDismissed = true;
+  } catch (error) {
+    showNotice(error.message);
   }
 }
 
-$('#authorization-close').addEventListener('click', () => authorizationDialog.close());
+$('#authorization-reopen').addEventListener('click', () => {
+  authorizationManuallyOpened = true;
+  openDialog(authorizationDialog);
+});
+$('#authorization-close').addEventListener('click', () => { void dismissAuthorization(); });
+authorizationDialog.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  void dismissAuthorization();
+});
 
 authorizationLink.addEventListener('click', () => {
   authorizationState.textContent = '正在等待确认';
@@ -1967,15 +2001,16 @@ authorizationLink.addEventListener('click', () => {
 });
 
 authorizationCheckButton.addEventListener('click', () => {
-  // Acknowledgement dismisses this run's prompt; it is not cloud verification.
-  authorizationPromptedRunId = currentRunId;
-  authorizationDialog.close();
+  // Acknowledgement dismisses this challenge's prompt; it is not cloud verification.
+  void dismissAuthorization();
   showNotice('已返回控制台。请在 ChatGPT、Claude 或 Desktop Commander 中确认设备在线；本机控制台不会代为确认云端授权。', false);
 });
 
 document.querySelectorAll('dialog').forEach((dialog) => {
   dialog.addEventListener('click', (event) => {
-    if (event.target === dialog && !(dialog === workspaceCreateDialog && actionInProgress)) dialog.close('backdrop');
+    if (event.target !== dialog || (dialog === workspaceCreateDialog && actionInProgress)) return;
+    if (dialog === authorizationDialog) { void dismissAuthorization(); return; }
+    dialog.close('backdrop');
   });
 });
 
@@ -2039,8 +2074,6 @@ async function showSelectedRunLog({ runId = selectedRunId } = {}) {
     updateAuthorizationEntry();
     return;
   }
-  currentAuthorizationUrl = '';
-  updateAuthorizationEntry();
   try {
     const data = await api(`/api/logs?id=${encodeURIComponent(runId)}`);
     if (data.text) setLogOutput(data.text);

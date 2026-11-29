@@ -212,7 +212,7 @@ esac
 
     const transientOutput = await request(port, '/api/output', auth);
     const transientJob = JSON.parse(transientOutput.body).job;
-    assert.equal(transientJob.authorizationUrl, 'https://mcp.desktopcommander.app/device/verify?user_code=AB12-CDEF');
+    assert.equal(transientJob.authorizationUrl, null, 'a finished device run must not retain a live authorization prompt');
     const runLogs = await request(port, '/api/logs', auth);
     const runHistory = JSON.parse(runLogs.body).runs;
     assert.equal(runHistory.length, 1);

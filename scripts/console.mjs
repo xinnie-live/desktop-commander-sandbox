@@ -19,7 +19,7 @@ import {
   MAX_PERSISTED_RUN_BYTES,
   MAX_PERSISTED_RUNS,
 } from './run-log-files.mjs';
-import { extractAuthorizationUrl } from './run-log-security.mjs';
+import { advanceAuthorizationState, expireAuthorizationState } from './run-log-security.mjs';
 import { isComposeVersionSupported, MINIMUM_COMPOSE_VERSION } from './compose-version.mjs';
 import { renderMountsCompose } from './mount-compose.mjs';
 import {
@@ -1732,7 +1732,7 @@ let cliStartupPending = false;
 function pushLiveLogLine(job, value) {
   if (!value) return;
   const line = String(value);
-  job.authorizationUrl = extractAuthorizationUrl(line) || job.authorizationUrl || null;
+  advanceAuthorizationState(job, line);
   const entry = { sequence: ++job.sequence, text: line };
   job.lines.push(entry);
   job.bytes += Buffer.byteLength(line, 'utf8');
@@ -1810,6 +1810,10 @@ async function spawnJob(kind, args, { allowWorkspaceTransition = false, echoOutp
       child: null,
       closeTimer: null,
       authorizationUrl: null,
+      authorizationExpiresAt: null,
+      authorizationVersion: 0,
+      authorizationDismissed: false,
+      awaitingAuthorizationUrl: false,
       logPath: null,
       logFilename: null,
       logBytes: 0,
@@ -1836,6 +1840,10 @@ async function spawnJob(kind, args, { allowWorkspaceTransition = false, echoOutp
     addLogLine(job, `无法启动 Docker Compose：${error.message}`);
   });
   child.once('close', (code, signal) => {
+    // A stopped device cannot finish a pending device authorization.
+    job.authorizationUrl = null;
+    job.authorizationExpiresAt = null;
+    job.awaitingAuthorizationUrl = false;
     job.exitCode = code ?? (signal ? 128 : 1);
     job.finishedAt = new Date().toISOString();
     if (job.logPath) {
@@ -1866,6 +1874,7 @@ async function spawnJob(kind, args, { allowWorkspaceTransition = false, echoOutp
 
 function publicJob(job) {
   if (!job) return null;
+  expireAuthorizationState(job);
   return {
     id: job.id,
     kind: job.kind,
@@ -1878,6 +1887,8 @@ function publicJob(job) {
     sequence: job.sequence,
     outputCleared: job.outputCleared || job.phase === 'output-cleared',
     authorizationUrl: job.authorizationUrl || null,
+    authorizationVersion: job.authorizationVersion || 0,
+    authorizationDismissed: Boolean(job.authorizationDismissed),
     logFilename: job.logFilename || null,
     logError: job.logError || null,
   };
@@ -2074,6 +2085,32 @@ async function startDashboard({ openBrowser = true } = {}) {
         }
       } catch (error) {
         json(res, 503, { error: error.message });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/authorization-dismiss') {
+        if (origin !== `http://${expectedHost}` || url.search) {
+          json(res, 403, { error: '操作请求必须来自本机控制台页面。' });
+          return;
+        }
+        try {
+          const body = await readSmallJsonBody(req);
+          if (Object.keys(body).sort().join(',') !== 'authorizationVersion,runId'
+            || typeof body.runId !== 'string' || !/^[a-f0-9]{16}$/.test(body.runId)
+            || !Number.isSafeInteger(body.authorizationVersion) || body.authorizationVersion < 1) {
+            throw new Error('授权提示只接受当前运行和提示编号。');
+          }
+          if (latestJob) expireAuthorizationState(latestJob);
+          if (!latestJob || latestJob.id !== body.runId || !latestJob.authorizationUrl
+            || latestJob.authorizationVersion !== body.authorizationVersion) {
+            json(res, 409, { error: '授权提示已变化，请刷新当前状态。' });
+            return;
+          }
+          latestJob.authorizationDismissed = true;
+          json(res, 200, { dismissed: true });
+        } catch (error) {
+          json(res, 400, { error: error.message });
+        }
         return;
       }
 
