@@ -1,3 +1,9 @@
+// Fail-closed upstream patcher for the lockfile-pinned @wonderwhy-er/desktop-commander:
+// 1. DROP_UID_PATCH_V2 (dist/remote-device/desktop-commander-integration.js): drop privileges via drop-uid-exec
+// 2. ENV_ALLOWLIST_PATCH_V1 (dist/remote-device/desktop-commander-integration.js): pass only explicit config.env allowlist
+// 3. DEVICE_ENVIRONMENT_REMOVED_V1 (dist/remote-device/desktop-commander-integration.js): remove whole-env helper & comment
+// 4. ZOD4_SCHEMA_PATCH_V1 (dist/server.js): use Zod 4 built-in z.toJSONSchema(schema, { target: 'draft-07' })
+// 5. DISABLE_BROWSER_DOWNLOAD_V1 (dist/tools/pdf/markdown.js): skip runtime Chrome download when disabled
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

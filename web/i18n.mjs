@@ -27,6 +27,7 @@ const TRANSLATIONS = new Map(Object.entries({
   'Desktop Commander Sandbox 首页': 'Desktop Commander Sandbox home',
   '设备状态': 'Device status',
   '正在读取': 'Loading…',
+  '正在读取本机状态…': 'Loading local device status…',
   '在这里启动或停止设备。远程客户端的连接状态请在 ChatGPT、Claude 或 Gemini 中查看。': 'Start or stop the device here. Check its remote connection status in ChatGPT, Claude, or Gemini.',
   '启动会尝试恢复已保存的设备会话；停止会关闭本机容器并断开远程工具，但会保留本机状态和云端授权。云端在线状态请在 ChatGPT、Claude、Gemini 或 Desktop Commander 中确认。': 'Start tries to restore the saved device session. Stop closes the local container and disconnects remote tools while preserving local state and cloud authorization. Check ChatGPT, Claude, Gemini, or Desktop Commander for cloud status.',
   '连接状态': 'Connection status',

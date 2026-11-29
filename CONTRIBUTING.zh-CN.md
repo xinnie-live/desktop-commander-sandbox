@@ -30,6 +30,8 @@ npm test
 | 回归检查 | `tests/*.test.mjs`、`.github/workflows/ci.yml` | 使用合成目录、伪 Docker 进程和 CI 中的离线容器检查验证行为。 |
 | 用户与维护者文档 | `docs/`、根目录 `*.md` | 说明安装、使用、威胁边界和发布要求。 |
 
+> **兼容命名说明：** 本项目的包名与产品名为 `desktop-commander-sandbox`（Desktop Commander Sandbox）；为兼容已有安装和自动化脚本，npm 脚本保留 `remote-device:*` 前缀，环境变量保留 `REMOTE_DEVICE_*` 前缀。
+
 ## 验证改动
 
 - **代码、界面或文档**：运行 `npm test`，同步修改受影响的中英文说明。
@@ -42,6 +44,14 @@ npm test
 ## 上游升级
 
 Dependabot 仅自动提交安全更新 PR，普通版本更新 PR 已关闭。安全更新合并前仍需检查兼容性并通过 CI。补丁脚本从锁文件读取目标版本，校验安装版本并尝试现有补丁；匹配失败会终止构建。更新 PR 由现有 CI 构建并运行离线检查。补丁或测试失败时检查上游变更，修复后重新验证。发布前使用专用试用目录验证旧镜像到新镜像的数据保留、实际重连和读写权限，记录版本、环境与结果。真实配对由用户手动批准。
+
+| 补丁标记 | 上游文件 | 目的与失败即停校验 |
+|---|---|---|
+| `REMOTE_DEVICE_SANDBOX_DROP_UID_PATCH_V2` | `dist/remote-device/desktop-commander-integration.js` | 通过 `/usr/local/bin/drop-uid-exec` 降权启动 MCP 子进程并注入最小化工具环境变量；要求精确匹配唯一启动块。 |
+| `REMOTE_DEVICE_SANDBOX_ENV_ALLOWLIST_PATCH_V1` | `dist/remote-device/desktop-commander-integration.js` | 移除父进程 `deviceEnvironment()` 透传，改用显式 `config.env` 白名单并做回读校验。 |
+| `REMOTE_DEVICE_SANDBOX_DEVICE_ENVIRONMENT_REMOVED_V1` | `dist/remote-device/desktop-commander-integration.js` | 移除未使用的 `deviceEnvironment()` 辅助函数及过期注释，残留则构建失败。 |
+| `REMOTE_DEVICE_SANDBOX_ZOD4_SCHEMA_PATCH_V1` | `dist/server.js` | 将 `zod-to-json-schema` 替换为 Zod 4 内置 `z.toJSONSchema(..., { target: 'draft-07' })`。 |
+| `REMOTE_DEVICE_SANDBOX_DISABLE_BROWSER_DOWNLOAD_V1` | `dist/tools/pdf/markdown.js` | 在 `REMOTE_DEVICE_SANDBOX_DISABLE_BROWSER_DOWNLOAD=1` 时禁用运行时自动下载 Chrome。 |
 
 ## 发布检查
 

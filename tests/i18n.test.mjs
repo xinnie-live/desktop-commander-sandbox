@@ -138,3 +138,57 @@ test('workspace dropdown folder counts translate every current, pending and miss
     }
   }
 });
+
+test('static Chinese copy in web/index.html has English translations', async () => {
+  const html = await readFile(resolve(ROOT, 'web/index.html'), 'utf8');
+  const body = html.slice(html.indexOf('<body'), html.lastIndexOf('</body>'));
+  const stripped = body
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+  const voidTags = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr', 'path', 'circle']);
+  const watchedAttributes = new Set(['aria-label', 'aria-description', 'title', 'placeholder', 'alt']);
+  const stack = [];
+  const tokenPattern = /<(\/?)([a-zA-Z0-9-]+)([^>]*)>|([^<]+)/g;
+  const untranslated = [];
+
+  for (const match of stripped.matchAll(tokenPattern)) {
+    const [, closing, rawTag, attrs = '', text] = match;
+    if (text !== undefined) {
+      const parentIgnored = stack.some((entry) => entry.ignored);
+      if (!parentIgnored && /\p{Script=Han}/u.test(text)) {
+        const translated = translateText(text, 'en');
+        if (translated.includes('Switch the interface language to 中文') || /\p{Script=Han}/u.test(translated)) {
+          untranslated.push(`text:${text.trim()} -> ${translated.trim()}`);
+        }
+      }
+      continue;
+    }
+    const tag = rawTag.toLowerCase();
+    if (closing) {
+      for (let i = stack.length - 1; i >= 0; i -= 1) {
+        if (stack[i].tag === tag) {
+          stack.splice(i);
+          break;
+        }
+      }
+      continue;
+    }
+    const selfClosing = attrs.trim().endsWith('/') || voidTags.has(tag);
+    const hasIgnoreAttr = /\bdata-i18n-ignore\b/i.test(attrs);
+    const ignored = hasIgnoreAttr || tag === 'pre' || tag === 'script' || tag === 'style';
+    if (!hasIgnoreAttr) {
+      for (const attrMatch of attrs.matchAll(/\b([a-zA-Z0-9-]+)\s*=\s*"([^"]*)"/g)) {
+        const attrName = attrMatch[1].toLowerCase();
+        const attrValue = attrMatch[2];
+        if (!watchedAttributes.has(attrName) || !/\p{Script=Han}/u.test(attrValue)) continue;
+        const translated = translateText(attrValue, 'en');
+        if (translated.includes('Switch the interface language to 中文') || /\p{Script=Han}/u.test(translated)) {
+          untranslated.push(`${tag}[${attrName}]:${attrValue} -> ${translated}`);
+        }
+      }
+    }
+    if (!selfClosing) stack.push({ tag, ignored });
+  }
+
+  assert.deepEqual(untranslated, []);
+});

@@ -30,6 +30,8 @@ The offline suite needs no Docker. Controller tests use synthetic data and isola
 | Regression checks | `tests/*.test.mjs`, `.github/workflows/ci.yml` | Exercise local logic with synthetic folders, fake Docker processes, and offline container checks in CI. |
 | User and maintainer docs | `docs/`, root `*.md` | Explain installation, operation, threat boundaries, and release requirements. |
 
+> **Compatibility naming:** While the package and product name is `desktop-commander-sandbox` (Desktop Commander Sandbox), npm scripts keep the `remote-device:*` prefix and environment variables keep the `REMOTE_DEVICE_*` prefix for compatibility with existing installs and automation.
+
 ## Validate changes
 
 - **Code, UI, or docs:** Run `npm test` and update the affected English and Simplified Chinese docs.
@@ -42,6 +44,14 @@ In pull requests, describe why the change is needed, what it affects, which chec
 ## Upstream upgrades
 
 Dependabot opens security-update PRs only; routine version-update PRs are disabled. Review compatibility and CI before merging security updates. The patch script reads the target version from the lockfile, checks the installed version, and attempts the existing patches. A failed match stops the build. Existing CI builds update PRs and runs offline checks. Investigate upstream changes when patches or tests fail, then validate the fix. Before release, use dedicated trial folders to verify volume retention, actual reconnection, and read/write permissions across an image upgrade. Record versions, environment, and results. The user manually approves real pairing.
+
+| Patch marker | Upstream file | Purpose & fail-closed check |
+|---|---|---|
+| `REMOTE_DEVICE_SANDBOX_DROP_UID_PATCH_V2` | `dist/remote-device/desktop-commander-integration.js` | Routes MCP tool execution through `/usr/local/bin/drop-uid-exec` with optional `--workspace-gid` and minimal tool env; requires exact single launch-block match. |
+| `REMOTE_DEVICE_SANDBOX_ENV_ALLOWLIST_PATCH_V1` | `dist/remote-device/desktop-commander-integration.js` | Replaces parent `deviceEnvironment()` spread with explicit `config.env` allowlist; verifies replacement. |
+| `REMOTE_DEVICE_SANDBOX_DEVICE_ENVIRONMENT_REMOVED_V1` | `dist/remote-device/desktop-commander-integration.js` | Removes unused `deviceEnvironment()` helper and stale comment; fails if either remains. |
+| `REMOTE_DEVICE_SANDBOX_ZOD4_SCHEMA_PATCH_V1` | `dist/server.js` | Switches `zod-to-json-schema` import to Zod 4 built-in `z.toJSONSchema(..., { target: 'draft-07' })`. |
+| `REMOTE_DEVICE_SANDBOX_DISABLE_BROWSER_DOWNLOAD_V1` | `dist/tools/pdf/markdown.js` | Disables runtime Chrome auto-download when `REMOTE_DEVICE_SANDBOX_DISABLE_BROWSER_DOWNLOAD=1`. |
 
 ## Release checks
 
