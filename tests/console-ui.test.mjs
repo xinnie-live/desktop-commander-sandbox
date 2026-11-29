@@ -158,7 +158,11 @@ test('authorization dismissal survives refresh without claiming success; a new c
   assert.equal(refreshed.node('#authorization-reopen').hidden, false, 'the pending challenge remains accessible');
   refreshed.handlers.get('#authorization-reopen:click')();
   assert.equal(refreshed.dialog.open, true);
-  refreshed.dialog.close();
+  const requestsBeforeReopenClose = requests.length;
+  refreshed.handlers.get('#authorization-close:click')();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(refreshed.dialog.open, false);
+  assert.equal(requests.length, requestsBeforeReopenClose, 'closing a reopened dismissed dialog does not re-post');
   refreshed.context.currentAuthorizationUrl = 'https://mcp.desktopcommander.app/device/verify?user_code=NEXT-CODE';
   refreshed.context.currentAuthorizationVersion = 2;
   refreshed.context.currentAuthorizationDismissed = false;
@@ -183,6 +187,46 @@ test('authorization dismissal survives refresh without claiming success; a new c
     assert.equal(afterRefresh.dialog.open, false, `${mode} must persist only the dismissal`);
     assert.equal(afterRefresh.node('#authorization-reopen').hidden, false);
   }
+});
+
+test('closing a stale authorization prompt reconciles silently on 409 without error notice', async () => {
+  const notices = [];
+  let refreshedOutput = 0;
+  const handlers = new Map();
+  const nodes = new Map();
+  const node = (id) => {
+    if (!nodes.has(id)) nodes.set(id, { hidden: true, textContent: '', addEventListener(event, callback) { handlers.set(`${id}:${event}`, callback); } });
+    return nodes.get(id);
+  };
+  const dialog = { open: false, close() { this.open = false; }, addEventListener(event, callback) { handlers.set(`dialog:${event}`, callback); } };
+  const context = vm.createContext({
+    URL, currentRunId: 'synthetic-run', currentAuthorizationVersion: 1,
+    currentAuthorizationUrl: 'https://mcp.desktopcommander.app/device/verify?user_code=TEST-CODE',
+    currentAuthorizationDismissed: false, authorizationPromptedRunId: null,
+    authorizationPromptedVersion: 0, authorizationManuallyOpened: false,
+    authorizationDialog: dialog, authorizationLink: Object.assign(node('link'), { removeAttribute() {} }),
+    authorizationCode: node('code'), authorizationState: node('state'), authorizationFeedbackDetail: node('detail'),
+    authorizationCheckButton: node('check'), $: node,
+    isSupportedAuthorizationUrl: (url) => url.hostname === 'mcp.desktopcommander.app',
+    resetAuthorizationFeedback() {}, openDialog(target) { target.open = true; },
+    document: { querySelectorAll() { return [dialog]; } }, workspaceCreateDialog: {}, actionInProgress: false,
+    showNotice(message) { notices.push(message); },
+    refreshOutput() { refreshedOutput += 1; },
+    async api() {
+      const error = new Error('授权提示已变化，请刷新当前状态。');
+      error.status = 409;
+      throw error;
+    },
+  });
+  const begin = app.indexOf('function updateAuthorizationEntry()');
+  vm.runInContext(app.slice(begin, app.indexOf('function renderRunHistory()', begin)), context);
+  vm.runInContext('updateAuthorizationEntry()', context);
+  assert.equal(dialog.open, true);
+  handlers.get('#authorization-close:click')();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(dialog.open, false);
+  assert.deepEqual(notices, []);
+  assert.equal(refreshedOutput, 1);
 });
 
 test('pending authorization entry is translated', () => {

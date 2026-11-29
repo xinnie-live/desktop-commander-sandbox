@@ -232,9 +232,15 @@ async function api(path, options = {}) {
   const data = await response.json().catch(() => ({}));
   if (response.status === 403) {
     lockPage();
-    throw new Error(data.error || '本地控制台会话已过期。');
+    const error = new Error(data.error || '本地控制台会话已过期。');
+    error.status = 403;
+    throw error;
   }
-  if (!response.ok) throw new Error(data.error || `请求失败（${response.status}）。`);
+  if (!response.ok) {
+    const error = new Error(data.error || `请求失败（${response.status}）。`);
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -1975,11 +1981,15 @@ async function dismissAuthorization() {
   const authorizationVersion = currentAuthorizationVersion;
   authorizationManuallyOpened = false;
   if (authorizationDialog.open) authorizationDialog.close();
-  if (!runId || !authorizationVersion) return;
+  if (!runId || !authorizationVersion || currentAuthorizationDismissed) return;
   try {
     await api('/api/authorization-dismiss', { method: 'POST', keepalive: true, body: { runId, authorizationVersion } });
     if (currentRunId === runId && currentAuthorizationVersion === authorizationVersion) currentAuthorizationDismissed = true;
   } catch (error) {
+    if (error?.status === 409) {
+      if (typeof refreshOutput === 'function') void refreshOutput();
+      return;
+    }
     showNotice(error.message);
   }
 }
