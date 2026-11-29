@@ -1,6 +1,6 @@
 # Desktop Commander Sandbox
 
-**通过 Docker 沙箱运行 Desktop Commander MCP（Model Context Protocol），让网页版 ChatGPT / Claude / Gemini 在你指定的宿主机文件夹里处理本地文件、整理资料和运行脚本。**
+**在加固的 Docker 沙箱中运行 Desktop Commander Remote MCP 设备，让网页版 ChatGPT / Claude / Gemini 在你指定的宿主机文件夹里处理本地文件、整理资料和运行脚本。**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/xinnie-live/desktop-commander-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/xinnie-live/desktop-commander-sandbox/actions/workflows/ci.yml)
@@ -13,7 +13,7 @@
 
 最新界面实拍组成的 13 秒 4K（3840 × 2160）演示，打开 GIF 可查看原始分辨率；末段为已记录的验收结果摘要，并非实时录屏。查看高清静态图：[控制台](docs/assets/overview-zh.png) · [准备镜像](docs/assets/prepare-zh.png) · [文件夹权限](docs/assets/workspace-zh.png)。
 
-[Desktop Commander Remote](https://mcp.desktopcommander.app/) 是一个 MCP（Model Context Protocol）服务，可以让 ChatGPT、Claude 和 Gemini 在你的电脑上执行终端命令、编辑文件。默认情况下，它能访问的是**你的整台电脑**。Desktop Commander Sandbox 把这个 MCP 服务放进锁紧的 Linux 容器（支持 Docker Desktop、OrbStack 或 Docker Engine），并提供一个本机控制台，由你选择向 AI 开放哪些宿主机文件夹，每个文件夹单独设为**只读**或**读写**。
+[Desktop Commander Remote](https://mcp.desktopcommander.app/) 通过云端中继把 ChatGPT、Claude 和 Gemini 的 MCP（Model Context Protocol）工具调用转发到你电脑上的 Desktop Commander 设备。默认情况下，这个设备能访问的是**你的整台电脑**。Desktop Commander Sandbox 把 Remote Device 及其本地 MCP 工具放进锁紧的 Linux 容器（支持 Docker Desktop、OrbStack 或 Docker Engine），并提供一个本机控制台，由你选择向 AI 开放哪些宿主机文件夹，每个文件夹单独设为**只读**或**读写**。
 
 > 独立社区项目，与 Desktop Commander 官方无隶属或背书关系。需要符合使用条件并已连接 Desktop Commander Remote 的 ChatGPT、Claude 或 Gemini 账号。
 

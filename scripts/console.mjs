@@ -150,14 +150,17 @@ if (!savedWorkspaceProfiles) {
 }
 let WORKSPACE = EXPLICIT_WORKSPACE ? STARTUP_WORKSPACE : savedWorkspaceProfiles.activeWorkspace;
 let PROJECT = PROJECT_OVERRIDE || savedWorkspaceProfiles.deviceProject || DEFAULT_PROJECT;
-if (EXPLICIT_WORKSPACE && savedWorkspaceProfiles.deletedWorkspaces?.includes(WORKSPACE)) {
+const DELETED_EXPLICIT_WORKSPACE = Boolean(EXPLICIT_WORKSPACE && savedWorkspaceProfiles.deletedWorkspaces?.includes(WORKSPACE));
+if (DELETED_EXPLICIT_WORKSPACE && !(command === 'stop' && PROJECT_OVERRIDE)) {
   console.error(`Workspace "${WORKSPACE}" has been deleted. Remove --workspace or choose another workspace.`);
   process.exit(2);
 }
-if (!savedWorkspaceProfiles.workspaces[WORKSPACE]) {
+if (!DELETED_EXPLICIT_WORKSPACE && !savedWorkspaceProfiles.workspaces[WORKSPACE]) {
   savedWorkspaceProfiles.workspaces[WORKSPACE] = projectWorkspaceProfile(WORKSPACE_ROOT, WORKSPACE);
 }
-const initialWorkspaceProfile = savedWorkspaceProfiles.workspaces[WORKSPACE];
+const initialWorkspaceProfile = savedWorkspaceProfiles.workspaces[WORKSPACE]
+  || savedWorkspaceProfiles.workspaces[savedWorkspaceProfiles.activeWorkspace]
+  || projectWorkspaceProfile(WORKSPACE_ROOT, DEFAULT_WORKSPACE);
 const INITIAL_SELECTION = await loadStartupWorkspace(initialWorkspaceProfile.directory);
 WORKSPACE = savedWorkspaceProfiles.workspaces[WORKSPACE] ? WORKSPACE : INITIAL_SELECTION.workspace;
 let WORKSPACE_DIR = INITIAL_SELECTION.directory;

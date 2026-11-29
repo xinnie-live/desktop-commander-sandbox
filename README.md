@@ -1,6 +1,6 @@
 # Desktop Commander Sandbox
 
-**Let ChatGPT, Claude, or Gemini on the web work with your local files, organize documents, and run scripts — using Desktop Commander MCP (Model Context Protocol) inside a Docker sandbox with per-folder permissions.**
+**Let ChatGPT, Claude, or Gemini on the web work with your local files, organize documents, and run scripts — running the Desktop Commander Remote MCP device inside a Docker sandbox with per-folder permissions.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/xinnie-live/desktop-commander-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/xinnie-live/desktop-commander-sandbox/actions/workflows/ci.yml)
@@ -13,7 +13,7 @@
 
 A 13-second, 4K (3840 × 2160) walkthrough composed of current UI captures. Open the GIF to view it at full resolution. The final panel summarizes recorded acceptance results; it is not a live recording. Full-resolution stills: [Console](docs/assets/overview-en.png) · [Prepare image](docs/assets/prepare-en.png) · [Folder access](docs/assets/workspace-en.png).
 
-[Desktop Commander Remote](https://mcp.desktopcommander.app/) is an MCP (Model Context Protocol) server that lets ChatGPT, Claude, and Gemini run terminal commands and edit files on your machine. By default that machine is *your whole computer*. Desktop Commander Sandbox runs the MCP server inside a locked-down Linux container (Docker Desktop, OrbStack, or Docker Engine) instead, and gives you a local console to decide exactly which host folders to share — each one **read-only** or **read/write**.
+[Desktop Commander Remote](https://mcp.desktopcommander.app/) relays MCP (Model Context Protocol) tool calls from ChatGPT, Claude, and Gemini to a local Desktop Commander device on your machine. By default that device sees *your whole computer*. Desktop Commander Sandbox runs the Remote Device and its local MCP tools inside a locked-down Linux container (Docker Desktop, OrbStack, or Docker Engine) instead, and gives you a local console to decide exactly which host folders to share — each one **read-only** or **read/write**.
 
 > Independent community project; not affiliated with or endorsed by Desktop Commander. You need an eligible ChatGPT, Claude, or Gemini account with Desktop Commander Remote connected.
 

@@ -50,9 +50,9 @@ export function advanceAuthorizationState(job, value, now = Date.now()) {
   if (lifetime && job.authorizationUrl) {
     const minutes = Number(lifetime[1]);
     if (Number.isSafeInteger(minutes)) {
-      // Upstream prints Math.floor(expires_in / 60), so "0 minutes" still leaves
-      // up to 59 seconds; keep a 1-minute window instead of expiring immediately.
-      job.authorizationExpiresAt = now + (minutes === 0 ? 1 : minutes) * 60_000;
+      // Upstream prints Math.floor(expires_in / 60), so "N minutes" covers
+      // [N, N + 1) minutes remaining; add 1 minute to avoid early withdrawal.
+      job.authorizationExpiresAt = now + (minutes + 1) * 60_000;
     }
   }
 }

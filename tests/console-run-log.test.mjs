@@ -168,9 +168,9 @@ test('authorization state follows challenge, verified and expiry status lines on
   line('remote-device-1  | [14:14:00] Tool call returned: ✅ Device verified');
   line('remote-device-1  | [14:14:00] Tool result: https://mcp.desktopcommander.app/device/verify?user_code=FAKE-1234');
   assert.equal(job.authorizationUrl, TEST_AUTH_URL);
-  expireAuthorizationState(job, 120999);
+  expireAuthorizationState(job, 180999);
   assert.equal(job.authorizationUrl, TEST_AUTH_URL);
-  expireAuthorizationState(job, 121000);
+  expireAuthorizationState(job, 181000);
   assert.equal(job.authorizationUrl, null);
   line('1. Verify this device in your browser:');
   line('https://mcp.desktopcommander.app/device/verify?user_code=EF56-GH78');
