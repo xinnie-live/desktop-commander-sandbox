@@ -55,7 +55,7 @@ Dependabot 仅自动提交安全更新 PR，普通版本更新 PR 已关闭。�
 
 ## 发布检查
 
-准备新版本：同步修改 `package.json`、`package-lock.json` 的 `version` 和 `compose.yaml` 的 `image:` 标签，在 `CHANGELOG.md` 增加对应小节，然后推送 `vX.Y.Z` tag。`.github/workflows/release.yml` 会在 amd64 与 arm64 runner 上原生构建镜像、发布到 GHCR，并创建附带源码包的草稿 GitHub Release。首次公开 Release 前，在仓库 **Packages** 设置中把 GHCR 包设为公开，并完成下面的下载检查。Release 仍是草稿时，标签和已公开镜像也已可见。
+准备新版本：同步修改 `package.json`、`package-lock.json` 的 `version` 和 `compose.yaml` 的 `image:` 标签，在 `CHANGELOG.md` 增加对应小节，然后推送 `vX.Y.Z` tag。`.github/workflows/release.yml` 会在 amd64 与 arm64 runner 上原生构建镜像、发布到 GHCR，并创建附带源码包的草稿 GitHub Release。保持仓库 **Packages** 设置中的 GHCR 包为公开，并在正式公布草稿 Release 前验证版本镜像匿名拉取与控制台下载恢复。Release 仍是草稿时，标签和已公开镜像也已可见。预制镜像只更新容器内软件，本机控制台与跨平台启动脚本随源码 ZIP 分发。
 
 运行 `npm run remote-device:package`。检查源码包能在干净目录运行 `npm test`，且不含本地配置、日志、凭据、挂载数据或 Docker 状态。公开仓库的 CI 需实际运行；在发布说明中记录通过的平台与运行时版本，并保留未验证项。若分发已构建镜像，请核对镜像所含第三方软件的许可证和声明。
 
@@ -84,18 +84,3 @@ Dependabot 仅自动提交安全更新 PR，普通版本更新 PR 已关闭。�
 本机运行 `node scripts/validate-release.mjs --rehearsal`。在 Actions 中对计划发布的源码提交手动运行 **Release** 工作流，或使用 `gh workflow run release.yml --ref <分支>`。手动运行会校验版本一致性、审计依赖、测试源码 ZIP、校验原生库源码附件，并在两种原生架构上构建及执行冒烟测试；跳过仓库登录/镜像上传、manifest 和 GitHub Release 创建。开发版本可预演，但预演不代表授权发布或正式版本已验收。
 
 推发布标签前，同步 package.json、锁文件两处根版本与 Compose 镜像，补对应 CHANGELOG 小节，并运行 `node scripts/validate-release.mjs --tag vX.Y.Z`。标签触发仍会先推送版本镜像及 latest，再创建草稿 Release；必须在推标签前完成文档要求的验收和发布核对。
-
-## 首次公开发布
-
-以 `0.0.0-dev` 公开源码不需要先打发布标签。推送前检查准确的暂存区内容（包括新增声明和素材），排除本机数据与凭据，并与已测试的源码包核对。首次源码提交推送后，必须确认同一个提交上的跨平台 Actions 矩阵通过；本机测试不能代替 Windows CI 结果。未完成相应验收前，保留开发版及平台未验证标记。
-
-发布流程会先推送版本镜像及 `latest`，之后才创建草稿 Release；草稿状态不会使这些镜像标签保持私有。正式宣布 Release 前，启用私密漏洞报告，核对 GHCR 可见性，并在干净试用环境验证匿名拉取和启动。
-
-1. 在 GitHub 创建 `xinnie-live/desktop-commander-sandbox` 仓库，检查待提交文件，再提交并推送源码。启用 Actions 和私密漏洞报告。
-2. 等待默认分支 CI 通过。当前仅 macOS + OrbStack 做过真实配对与升级验证，保留其他平台的待验证标记。
-3. 选定首个正式版本（例如 `0.1.0`），同步包版本、锁文件根版本和 Compose 镜像标签，在更新日志添加对应版本小节。提交后推送同名 `v0.1.0` 标签。
-4. 发布流程先运行测试并验证源码包及校验和，再构建两个架构的镜像并创建草稿 Release。下载附件含源码 ZIP 和 SHA-256 校验文件。源码包包含构建所需文件，用户可选择预制镜像或自行构建。
-5. 首次上传后，在 GitHub Packages 中把镜像设为 Public。用空的临时 Docker 配置分别验证 `linux/amd64` 和 `linux/arm64` 版本镜像的匿名拉取；在专用试用副本中验证控制台下载、下载失败恢复和 Release 安装说明。不要退出或替换用户现有的 Docker 登录配置。
-6. 检查 Release 附件、说明、文档链接和漏洞报告入口。记录实际通过的平台与剩余验收缺口，再公开草稿 Release。失败的流程先修复，已发布版本用新版本号更新。
-
-预制镜像只更新容器内软件。本机控制台随源码 ZIP 更新。源码包包含 macOS、Windows 和 Linux 启动脚本，README 提供启动说明。

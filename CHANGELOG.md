@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - Add GitHub issue template routing for private security advisories, a structured platform verification template, and a Contributor Covenant code of conduct.
 - Add an HTML i18n coverage test for `web/index.html`, document compatibility naming and the five upstream patches in `CONTRIBUTING`, and extract `native-picker.mjs`, `run-log-store.mjs`, and `controller-lock.mjs` from `scripts/console.mjs`.
 
+### Changed
+
+- Remove the outdated initial pre-release checklist from `CONTRIBUTING` and exclude unlinked asset provenance notes and intermediate summary panels from Git and the source archive.
+
 ### Fixed
 
 - Add the missing English translation for `正在读取本机状态…` in the network settings dialog.

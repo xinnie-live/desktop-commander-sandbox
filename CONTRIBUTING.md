@@ -55,7 +55,7 @@ Dependabot opens security-update PRs only; routine version-update PRs are disabl
 
 ## Release checks
 
-To prepare a release, bump `version` in `package.json`, `package-lock.json`, and the `image:` tag in `compose.yaml`, add a `CHANGELOG.md` section, then push a `vX.Y.Z` tag. `.github/workflows/release.yml` builds amd64 and arm64 images natively, publishes them to GHCR, and creates a draft GitHub Release with the source archive. Before publishing the first Release, make the GHCR package public under the repository's **Packages** settings and complete the download checks below. The tag and public images are visible even while the Release is a draft.
+To prepare a release, bump `version` in `package.json`, `package-lock.json`, and the `image:` tag in `compose.yaml`, add a `CHANGELOG.md` section, then push a `vX.Y.Z` tag. `.github/workflows/release.yml` builds amd64 and arm64 images natively, publishes them to GHCR, and creates a draft GitHub Release with the source archive. Keep the GHCR package public under the repository's **Packages** settings, and verify anonymous versioned-image pulls and console download recovery before publishing a draft Release. The tag and public images are visible even while the Release is a draft. Prebuilt images update the container software, while the source ZIP supplies the host console and cross-platform launch scripts.
 
 Before tagging, run `npm run remote-device:package`. Verify that the archive passes `npm test` in a clean directory and excludes local configuration, logs, credentials, mounted files, and Docker state. Run CI in the published repository and record the tested host and runtime versions in the release notes. Leave untested combinations marked as unverified. If distributing a built image, check its third-party license and notice requirements.
 
@@ -89,18 +89,3 @@ Keep this attachment and its documented source URLs accessible with the images.
 Run `node scripts/validate-release.mjs --rehearsal` locally. From Actions, manually run the **Release** workflow on the intended source commit, or use `gh workflow run release.yml --ref <branch>`. Manual runs validate version consistency, audit dependencies, test the source ZIP, verify the native-source attachment, and build/smoke-test both native architectures. Registry login/push, manifest creation and GitHub Release creation are skipped. A development version can be rehearsed; this does not authorize or establish a stable release.
 
 Before a release tag, synchronize both lockfile root versions and the Compose image with package.json, add its CHANGELOG section, and run `node scripts/validate-release.mjs --tag vX.Y.Z`. Tag-triggered runs still publish versioned and latest images before creating the draft Release. Complete the documented acceptance and publication review before pushing the tag.
-
-## First public release
-
-Publishing source at `0.0.0-dev` does not require a release tag. Before pushing, review the exact staged tree (including newly added notices/assets), exclude local data and credentials, and compare it with the tested archive. After the first source commit is pushed, require the cross-platform Actions matrix on that exact commit to pass; local tests cannot establish a Windows CI result. Keep development and unverified-platform labels until their acceptance is complete.
-
-The release workflow pushes both the versioned image and `latest` before creating the draft Release. Draft status does not keep those image tags private. Configure private vulnerability reporting, review GHCR visibility, and verify anonymous pulls and startup from clean trial environments before announcing the Release.
-
-1. Create `xinnie-live/desktop-commander-sandbox` on GitHub, review staged files, then commit and push the source. Enable Actions and private vulnerability reporting.
-2. Wait for default-branch CI to pass. Keep unverified platform labels; real pairing and upgrades have been checked on macOS with OrbStack.
-3. Choose a stable version such as `0.1.0`, synchronize package and lockfile root versions and the Compose image tag, and add its changelog section. Commit, then push the matching `v0.1.0` tag.
-4. The release workflow tests and validates the source archive and its checksum before building both image architectures and creating a draft Release. Attachments include the source ZIP and its SHA-256 checksum. Users can download the prebuilt image or build from source.
-5. Set the first GHCR package to Public in GitHub Packages. Verify anonymous versioned-image pulls for both `linux/amd64` and `linux/arm64` using an empty temporary Docker configuration. In a dedicated trial copy, verify the console's image download, failure recovery, and the Release instructions. Do not sign out of or replace the user's existing Docker configuration.
-6. Check attachments, instructions, documentation links, and private vulnerability reporting. Record tested platforms and remaining acceptance gaps, then publish the draft Release. Fix failed workflows and use a new version for changes to published releases.
-
-Prebuilt images update the container software. The source ZIP supplies the host console. The source archive includes macOS, Windows, and Linux launch scripts described in the README.
