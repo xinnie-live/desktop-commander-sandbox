@@ -9,8 +9,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - Document Gemini custom connector setup, troubleshooting, and scoped trial findings across bilingual README, Usage, AI Workflow, Security Policy, console copy, and package metadata.
 - Add a direct "View device authorization" reopen control while an unverified device challenge remains active.
 - Add GitHub issue template routing for private security advisories, a structured platform verification template, and a Contributor Covenant code of conduct.
+- Add an HTML i18n coverage test for `web/index.html`, document compatibility naming and the five upstream patches in `CONTRIBUTING`, and extract `native-picker.mjs`, `run-log-store.mjs`, and `controller-lock.mjs` from `scripts/console.mjs`.
 
 ### Fixed
+
+- Add the missing English translation for `正在读取本机状态…` in the network settings dialog.
 
 - Fix scrolling inside the workspace editor dialog.
 - Track device authorization challenge state by official status lines, challenge version, and expiration so dismissed prompts do not repeat after refresh, new challenges still prompt, and closing a stale prompt reconciles silently on 409.

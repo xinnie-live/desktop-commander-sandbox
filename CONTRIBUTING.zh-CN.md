@@ -23,9 +23,9 @@ npm test
 |---|---|---|
 | 容器镜像 | `Dockerfile`、`docker/drop_uid_exec.c` | 固定并补丁化上游工具包；让 Remote Device 父进程与工具子进程使用配置好的 UID。 |
 | 容器策略 | `compose.yaml`、`scripts/mount-compose.mjs`、`scripts/validate-compose.mjs` | 定义单个服务、固定卷和基础挂载，生成固定格式的额外挂载覆盖文件，并拒绝策略漂移。 |
-| 本机控制器 | `scripts/console.mjs` | 实现固定 CLI、本机 loopback HTTP 控制台、会话校验、工作区/挂载操作及固定 Docker Compose 调用。 |
+| 本机控制器 | `scripts/console.mjs`、`scripts/controller-lock.mjs`、`scripts/native-picker.mjs` | 实现固定 CLI、本机 loopback HTTP 控制台、单实例控制锁、原生文件夹选择器、会话校验、工作区/挂载操作及固定 Docker Compose 调用。 |
 | 本机配置与路径 | `scripts/workspace-selection.mjs`、`scripts/workspace-settings.mjs`、`scripts/public-data.mjs` | 校验工作区选择、保存每用户配置；经认证的本机工作区/挂载页可显示完整路径，其他 API 文本会脱敏，浏览器只提交选择器编号。 |
-| 日志与网络设置 | `scripts/run-log-security.mjs`、`scripts/system-proxy.mjs` | 为界面提取受支持的官方授权链接，并读取或校验可选 HTTP(S) 代理设置。运行日志在本机完整保存容器 stdout/stderr，最多 7 份、每份 10 MB。控制台不探测或声称云端连接状态。 |
+| 日志与网络设置 | `scripts/run-log-store.mjs`、`scripts/run-log-security.mjs`、`scripts/system-proxy.mjs` | 保存限额运行日志（最多 7 份、每份 10 MB），为界面提取受支持的官方授权链接，并读取或校验可选 HTTP(S) 代理设置。控制台不探测或声称云端连接状态。 |
 | 浏览器界面 | `web/` | 提供中英文静态控制台资源。经认证的本机工作区/挂载页会显示完整路径；浏览器请求只提交选择器编号，不提交宿主路径。 |
 | 回归检查 | `tests/*.test.mjs`、`.github/workflows/ci.yml` | 使用合成目录、伪 Docker 进程和 CI 中的离线容器检查验证行为。 |
 | 用户与维护者文档 | `docs/`、根目录 `*.md` | 说明安装、使用、威胁边界和发布要求。 |

@@ -16,7 +16,7 @@ const FILES = [
   'package.json',
   'compose.yaml',
   'scripts/node-version.mjs', 'scripts/console.mjs',
-  'scripts/console-cli.mjs', 'scripts/console-http.mjs', 'scripts/docker-output.mjs', 'scripts/run-log-files.mjs',
+  'scripts/console-cli.mjs', 'scripts/console-http.mjs', 'scripts/controller-lock.mjs', 'scripts/docker-output.mjs', 'scripts/native-picker.mjs', 'scripts/run-log-files.mjs', 'scripts/run-log-store.mjs',
   'scripts/compose-version.mjs',
   'scripts/mount-compose.mjs',
   'scripts/public-data.mjs',
