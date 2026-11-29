@@ -2013,7 +2013,7 @@ authorizationLink.addEventListener('click', () => {
 authorizationCheckButton.addEventListener('click', () => {
   // Acknowledgement dismisses this challenge's prompt; it is not cloud verification.
   void dismissAuthorization();
-  showNotice('已返回控制台。请在 ChatGPT、Claude 或 Desktop Commander 中确认设备在线；本机控制台不会代为确认云端授权。', false);
+  showNotice('已返回控制台。请在 ChatGPT、Claude、Gemini 或 Desktop Commander 中确认设备在线；本机控制台不会代为确认云端授权。', false);
 });
 
 document.querySelectorAll('dialog').forEach((dialog) => {

@@ -2,7 +2,7 @@
 
 [English](USAGE.md) | [简体中文](USAGE.zh-CN.md)
 
-Jump to: [Prerequisites](#prerequisites) · [Start the console](#start-the-console) · [Workspaces and mounts](#workspaces-and-mounts) · [Run logs](#run-logs) · [CLI](#cli) · [Proxies](#network-and-proxies) · [Container paths](#container-paths) · [Common issues](#common-issues)
+Jump to: [Prerequisites](#prerequisites) · [Start the console](#start-the-console) · [Connect Gemini](#connect-gemini) · [Workspaces and mounts](#workspaces-and-mounts) · [Run logs](#run-logs) · [CLI](#cli) · [Proxies](#network-and-proxies) · [Container paths](#container-paths) · [Common issues](#common-issues)
 
 For how to get good results from the AI inside the container (runtime copies, dependencies, certificates, previews), see the [AI workflow guide](AI_WORKFLOW.md).
 
@@ -89,11 +89,23 @@ The UI follows your browser language (Chinese or English); use the header button
 2. Select **Start device**.
 3. If pairing is needed, open **View logs** → **Open authorization page**. Check the device code on the official page and approve it yourself, then return and select **I have authorized the device — return to console**.
 
-The console never approves a device for you. "Running" means only that the local container is running; the console cannot see whether the device is authorized or online. Confirm that in ChatGPT, Claude, or on the Desktop Commander device page. With a valid saved device state, later starts usually reconnect without approval.
+The console never approves a device for you. "Running" means only that the local container is running; the console cannot see whether the device is authorized or online. Confirm that in ChatGPT, Claude, Gemini, or on the Desktop Commander device page. With a valid saved device state, later starts usually reconnect without approval.
 
 **Stop device** stops the container and disconnects the remote tools. It keeps the device state, the tool home volume, and the cloud authorization, so the next start reconnects. Stopping does not revoke the authorization on the service side.
 
 The dashboard shows CPU, memory, network and block I/O, and process count from `docker stats`. **More details** also measures the two persistent volumes. No CPU or memory limit and no Docker health check are configured.
+
+## Connect Gemini
+
+Gemini can use Desktop Commander Remote through a custom connector when the feature is available for your account. Start the sandbox device using this project's console, complete any device pairing yourself as described above, and check that the intended device is online on the [Desktop Commander device page](https://mcp.desktopcommander.app/). The console's local “running” status alone does not establish cloud authorization or availability. Keep the device running while using the connector.
+
+1. In Gemini on the web, open **Customize** → **Connectors** → **+ Custom**. Enter `https://mcp.desktopcommander.app/mcp` as the MCP server URL and leave the optional Client ID and Client secret empty.
+2. Review Gemini's explanation of the custom app's access and data sharing. If you agree, continue through the Google account-linking prompts, sign in to the **same Desktop Commander account** used for your sandbox device, and allow Gemini to connect. Follow the prompts back to Gemini and select **Connect** to save the connector. Google's linking session can expire after a few minutes; if it expires, start the custom connector flow again.
+3. Open a new Gemini chat, type `@`, and select **Desktop Commander Remote Mcp**. Identify the intended online device if more than one is present. Gemini may ask you to approve individual tool operations; review their target and arguments before allowing them. The default sample folders can be used for the README's test prompt.
+
+The connector can send information from Gemini to Desktop Commander Remote and invoke the tools exposed by the connected device. It can access files in the folders mounted into the sandbox with their configured permissions. Use this project's console to start the sandbox device; the host installation commands in the [upstream Gemini guide](https://desktopcommander.app/help/getting-started/connect-to-gemini) are for running Desktop Commander directly on the host, outside this sandbox.
+
+Custom connector availability depends on the Gemini account and settings; a work or school administrator may restrict it. A connection error or delayed response does not prove an operation did not run: inspect the actual result before retrying writes or deletes. The [README](../README.md#platform-status) records the scope and limits of the Gemini checks performed so far.
 
 ## Upgrading and revoking authorization
 
@@ -221,7 +233,9 @@ Writes to mounted folders are also limited by host file permissions. These limit
 | Image not built | Select **Prepare image**, then download or build. Development versions require a source build. |
 | Folder picker does not open | Restart the console from a terminal in your desktop session, not over SSH. |
 | Linux: mount refused | Give the folder to your primary group and grant group read/traverse (or write) access, or choose another folder. |
-| Device does not come online | Check **View logs**, `npm run remote-device:status`, and the device list in ChatGPT or Claude. If your network needs a proxy, see [Network and proxies](#network-and-proxies). |
+| Device does not come online | Check **View logs**, `npm run remote-device:status`, and the [Desktop Commander device page](https://mcp.desktopcommander.app/). If your network needs a proxy, see [Network and proxies](#network-and-proxies). |
+| Gemini custom connector cannot be added | Check whether the account can use custom connectors and whether a work or school administrator restricts them. If account linking has expired, start the custom connector flow again. See the [upstream Gemini guide](https://desktopcommander.app/help/getting-started/connect-to-gemini). |
+| Gemini reports a failed or delayed operation | Check the targeted device and actual result before retrying. An error or delayed response does not establish that a write or delete did not run. |
 | The page says status is unconfirmed | Check the terminal running the console. Do not stop the container just because the page lost contact. |
 
 Image downloads use the Docker daemon network and proxy settings. Console HTTP(S) proxy settings apply to builds and device operation. On download failure, check the logs, GHCR connectivity, package visibility, and release availability, then retry or build from source. The CLI download command is `npm run remote-device:pull`.

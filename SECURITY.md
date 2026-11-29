@@ -20,7 +20,7 @@ This is a volunteer-maintained project. Reports are handled on a best-effort bas
 
 In scope: this repository's container configuration, privilege-drop helper, local console and CLI, and the patch applied to the pinned Desktop Commander release.
 
-Out of scope: vulnerabilities in Desktop Commander itself, the Remote relay service, ChatGPT, or Claude. Report those to the respective vendors.
+Out of scope: vulnerabilities in Desktop Commander itself, the Remote relay service, ChatGPT, Claude, or Gemini. Report those to the respective vendors.
 
 See the [security model](docs/SECURITY_MODEL.md) for documented limits, such as unfiltered outbound network access and readable read-only mounts.
 

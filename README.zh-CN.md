@@ -1,6 +1,6 @@
 # Desktop Commander Sandbox
 
-**让网页版 ChatGPT / Claude 处理你的本地文件、整理资料和运行脚本，由你选择哪些宿主机文件夹可访问，全部运行在加固的 Docker 沙箱里。**
+**让网页版 ChatGPT / Claude / Gemini 处理你的本地文件、整理资料和运行脚本，由你选择哪些宿主机文件夹可访问，全部运行在加固的 Docker 沙箱里。**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node.js 22.12.0+](https://img.shields.io/badge/node-22.12.0%2B-339933)
@@ -12,9 +12,9 @@
 
 最新界面实拍组成的 13 秒 4K（3840 × 2160）演示，打开 GIF 可查看原始分辨率；末段为已记录的验收结果摘要，并非实时录屏。查看高清静态图：[控制台](docs/assets/overview-zh.png) · [准备镜像](docs/assets/prepare-zh.png) · [文件夹权限](docs/assets/workspace-zh.png)。
 
-[Desktop Commander Remote](https://mcp.desktopcommander.app/) 可以让 ChatGPT 和 Claude 在你的电脑上执行终端命令、编辑文件。默认情况下，它能访问的是**你的整台电脑**。Desktop Commander Sandbox 把它放进一个锁紧的 Linux 容器，并提供一个本机控制台，由你选择向 AI 开放哪些宿主机文件夹，每个文件夹单独设为**只读**或**读写**。
+[Desktop Commander Remote](https://mcp.desktopcommander.app/) 可以让 ChatGPT、Claude 和 Gemini 在你的电脑上执行终端命令、编辑文件。默认情况下，它能访问的是**你的整台电脑**。Desktop Commander Sandbox 把它放进一个锁紧的 Linux 容器，并提供一个本机控制台，由你选择向 AI 开放哪些宿主机文件夹，每个文件夹单独设为**只读**或**读写**。
 
-> 独立社区项目，与 Desktop Commander 官方无隶属或背书关系。需要已连接 Desktop Commander Remote 的 ChatGPT 或 Claude 账号。
+> 独立社区项目，与 Desktop Commander 官方无隶属或背书关系。需要符合使用条件并已连接 Desktop Commander Remote 的 ChatGPT、Claude 或 Gemini 账号。
 
 ## 快速开始
 
@@ -35,7 +35,7 @@ npm run remote-device:dashboard
 1. **准备镜像**：点击“准备镜像”，选择一种方式。下载当前发行版的预制镜像，内含 Desktop Commander `0.3.3`。开发版或需要自行构建时，点击“从源码构建”。
 2. **使用默认工作区**：首次运行会准备两个示例目录，读写的 `work/` 和只读的 `reference/`。需要操作自己的文件时，再新建工作区。
 3. **启动设备**：首次启动时打开官方授权页面，核对设备码后由你本人批准。不要把设备码贴进聊天。
-4. **连接 AI 客户端**：在 ChatGPT 中启用 [Desktop Commander 应用](https://chatgpt.com/plugins/plugin_asdk_app_6a057d268ebc81919918d37eec718425)，或在 Claude 的连接器中填写 `https://mcp.desktopcommander.app/mcp`。在官方设备页确认设备在线后，试试：*“读取 /mnt/remote-device/reference/input.txt，把行数写入 /workspace/report.json。”*
+4. **连接 AI 客户端**：在 ChatGPT 中启用 [Desktop Commander 应用](https://chatgpt.com/plugins/plugin_asdk_app_6a057d268ebc81919918d37eec718425)，在 Claude 的连接器中填写 `https://mcp.desktopcommander.app/mcp`，或在 [Gemini 中添加自定义连接器](docs/USAGE.zh-CN.md#连接-gemini)。在官方设备页确认设备在线后，试试：*“读取 /mnt/remote-device/reference/input.txt，把行数写入 /workspace/report.json。”*
 
 全新配置的 `default` 把 `sandbox-workspace/default/work/` 以读写挂载到 `/workspace`，把同级的 `reference/` 以只读挂载到 `/mnt/remote-device/reference`。结果会写到宿主机的 `work/report.json`。
 
@@ -65,7 +65,7 @@ Windows 新手请看[逐步安装说明](docs/USAGE.zh-CN.md#windows-第一次�
 
 ```mermaid
 flowchart LR
-  Client[ChatGPT / Claude] <--> Relay[Desktop Commander Remote]
+  Client[ChatGPT / Claude / Gemini] <--> Relay[Desktop Commander Remote]
   Relay <--> Device[Linux 容器中的 Remote Device]
   Device <--> Files[你选择的文件夹 只读/读写]
   Console[本机控制台 127.0.0.1] -->|固定 Compose 操作| Device
@@ -101,6 +101,8 @@ Linux 证据（2026-11-15，外部复测）：Debian 13 x86_64 宿主的 Node 22
 
 Linux 浏览器复测确认了 Docker 不可用时的恢复指引及按钮禁用。原生目录选择（缺少 zenity/kdialog）、同一环境中的完整 UI 到容器流程、真实云配对及升级后重连仍未验证。这些结果不覆盖所有发行版、rootless Docker、SELinux 或 Linux arm64。Windows 和 macOS Docker Desktop 仍未验证；镜像构建目标不能当作所有平台的验收结论。
 
+Gemini 自定义连接器：一次 macOS + OrbStack 试用完成了合成文件写入、读取并在 Gemini 返回结果。另一次默认实例检查中，设备日志记录了合成读写调用完成，但 Gemini 曾提示连接失败，后续响应仍在等待；这次检查尚不能证明默认实例端到端完成或连接稳定。
+
 在其他环境试过？无论成功还是失败，都欢迎[提交 issue](https://github.com/xinnie-live/desktop-commander-sandbox/issues) 反馈结果。
 
 ## 文档
@@ -114,7 +116,7 @@ Linux 浏览器复测确认了 Docker 不可用时的恢复指引及按钮禁用
 
 ## 常见问题
 
-**代码会留在本机吗？** 文件存放在本地磁盘上，但 AI 读取或执行的内容会发送给模型服务商（OpenAI 或 Anthropic）和 Desktop Commander 中继。沙箱限制的是 AI **能读什么**，并不会让 AI 在本地运行。
+**代码会留在本机吗？** 文件存放在本地磁盘上，但 AI 读取或执行的内容会发送给模型服务商（OpenAI、Anthropic 或 Google）和 Desktop Commander 中继。沙箱限制的是 AI **能读什么**，并不会让 AI 在本地运行。
 
 **需要 `npm install` 吗？** 不需要。控制台只使用 Node.js 内置模块；Desktop Commander 在 `build` 时安装到镜像里。
 

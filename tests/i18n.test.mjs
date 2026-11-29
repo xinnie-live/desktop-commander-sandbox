@@ -56,8 +56,8 @@ test('translates static and dynamic UI strings while preserving surrounding whit
     'Workspace saved. The active workspace and running device were not changed. Select it from the list when you are ready.',
   );
   assert.equal(
-    translateText('启动会尝试恢复已保存的设备会话；停止会关闭本机容器并断开远程工具，但会保留本机状态和云端授权。云端在线状态请在 ChatGPT、Claude 或 Desktop Commander 中确认。', 'en'),
-    'Start tries to restore the saved device session. Stop closes the local container and disconnects remote tools while preserving local state and cloud authorization. Check ChatGPT, Claude, or Desktop Commander for cloud status.',
+    translateText('启动会尝试恢复已保存的设备会话；停止会关闭本机容器并断开远程工具，但会保留本机状态和云端授权。云端在线状态请在 ChatGPT、Claude、Gemini 或 Desktop Commander 中确认。', 'en'),
+    'Start tries to restore the saved device session. Stop closes the local container and disconnects remote tools while preserving local state and cloud authorization. Check ChatGPT, Claude, Gemini, or Desktop Commander for cloud status.',
   );
   assert.equal(
     translateText('工作区已保存，当前工作区和正在运行的设备均未切换。可稍后从工作区列表中选择它。', 'en'),
@@ -100,8 +100,8 @@ test('translates static and dynamic UI strings while preserving surrounding whit
   );
   assert.equal(translateText('/Users/example/你好 · 2 个文件夹 · 当前', 'en'), '/Users/example/你好 · 2 folders · current');
   assert.equal(
-    translateText('检查时间：10/27/2026。未登录、未配对、未加入设备频道；请在 ChatGPT 或 Claude 中确认设备是否在线。', 'en'),
-    'Checked: 10/27/2026. This check does not sign in, pair, or join a device channel. Confirm device status in ChatGPT or Claude.',
+    translateText('检查时间：10/27/2026。未登录、未配对、未加入设备频道；请在 ChatGPT、Claude 或 Gemini 中确认设备是否在线。', 'en'),
+    'Checked: 10/27/2026. This check does not sign in, pair, or join a device channel. Confirm device status in ChatGPT, Claude, or Gemini.',
   );
   assert.equal(translateText('设备状态', 'zh'), '设备状态');
 });

@@ -2,7 +2,7 @@
 
 [English](USAGE.md) | [简体中文](USAGE.zh-CN.md)
 
-跳转到：[环境要求](#环境要求) · [启动控制台](#启动控制台) · [工作区与挂载](#工作区与挂载) · [运行日志](#运行日志) · [CLI](#cli) · [代理](#网络与代理) · [容器路径](#容器路径) · [常见问题](#常见问题)
+跳转到：[环境要求](#环境要求) · [启动控制台](#启动控制台) · [连接 Gemini](#连接-gemini) · [工作区与挂载](#工作区与挂载) · [运行日志](#运行日志) · [CLI](#cli) · [代理](#网络与代理) · [容器路径](#容器路径) · [常见问题](#常见问题)
 
 想让容器里的 AI 干活更顺（运行副本、依赖安装、证书、预览），请看 [AI 工作流指南](AI_WORKFLOW.zh-CN.md)。
 
@@ -89,11 +89,23 @@ npm run remote-device:dashboard   # 打印本机链接并在浏览器中打开
 2. 点“启动设备”。
 3. 需要配对时，打开“查看日志”→“打开授权页面”，在官方页面核对设备码并自行批准，再回到控制台点“我已完成授权，返回控制台”。
 
-控制台永远不会替你批准设备。“运行中”只表示本机容器在运行，控制台看不到设备是否已授权或在线，请到 ChatGPT、Claude 或 Desktop Commander 设备页确认。设备状态卷有效时，之后启动通常会自动重连，不用再批准。
+控制台永远不会替你批准设备。“运行中”只表示本机容器在运行，控制台看不到设备是否已授权或在线，请到 ChatGPT、Claude、Gemini 或 Desktop Commander 设备页确认。设备状态卷有效时，之后启动通常会自动重连，不用再批准。
 
 “停止设备”会停止容器并断开远程工具，但保留设备状态、工具家目录卷和云端授权，下次启动会重连。停止不会撤销服务端授权。
 
 主页显示 `docker stats` 提供的 CPU、内存、网络和磁盘 I/O、进程数；“更多详情”还会统计两个持久化数据卷的占用。项目没有设置 CPU/内存上限，也没有配置 Docker 健康检查。
+
+## 连接 Gemini
+
+Gemini 账号具备自定义连接器功能时，可以通过 Desktop Commander Remote 使用沙箱。先用本项目控制台启动设备；如需配对，按上面的步骤核对设备码并亲自批准，再到 [Desktop Commander 设备页](https://mcp.desktopcommander.app/)确认目标设备在线。控制台显示“运行中”只代表容器运行，不能单独证明云端授权或在线。使用连接器时请保持设备运行。
+
+1. 在 Gemini 网页端打开 **Customize** → **Connectors** → **+ Custom**。MCP 服务器地址填 `https://mcp.desktopcommander.app/mcp`，可选的 Client ID 和 Client secret 留空。
+2. 阅读 Gemini 对自定义应用权限及数据共享的说明；同意后继续 Google 账号关联，在 Desktop Commander 登录与沙箱设备所用的**同一个账号**，并允许 Gemini 连接。按提示返回 Gemini，点击 **Connect** 保存连接器。Google 的关联会话可能几分钟后过期；如提示过期，从自定义连接器入口重新开始。
+3. 在 Gemini 新建对话，输入 `@`，选择 **Desktop Commander Remote Mcp**。如果有多台设备，明确指定要使用的在线设备。Gemini 可能要求逐次批准工具操作；允许前核对目标和参数。可以用默认示例文件夹运行 README 中的测试任务。
+
+连接器可以向 Desktop Commander Remote 发送 Gemini 中的相关信息，并调用连接设备提供的工具；它能按配置的权限访问挂载进沙箱的文件夹。请通过本项目控制台启动沙箱设备；[上游 Gemini 指南](https://desktopcommander.app/help/getting-started/connect-to-gemini)中的宿主机安装命令会在沙箱外直接运行 Desktop Commander。
+
+自定义连接器是否可用取决于 Gemini 账号和设置；工作或学校账号可能受管理员限制。连接报错或响应延迟不代表操作一定没有执行，重试写入或删除前请先核对实际结果。目前已做的 Gemini 验证及其边界见 [README](../README.zh-CN.md#平台支持)。
 
 ## 升级与撤销授权
 
@@ -221,7 +233,9 @@ npm run remote-device:logs -- show 0123456789abcdef   # 原样输出，未脱敏
 | 镜像未构建 | 点“准备镜像”，选择下载或源码构建；开发版只能从源码构建。 |
 | 文件夹选择器打不开 | 从桌面会话的终端重新启动控制台，不要通过 SSH。 |
 | Linux：挂载被拒绝 | 把文件夹交给你的主组，并给组读取/进入（或写入）权限，或换一个文件夹。 |
-| 设备一直不上线 | 查看“查看日志”、`npm run remote-device:status`，以及 ChatGPT 或 Claude 里的设备列表。网络需要代理时见[网络与代理](#网络与代理)。 |
+| 设备一直不上线 | 查看“查看日志”、`npm run remote-device:status` 和 [Desktop Commander 设备页](https://mcp.desktopcommander.app/)。网络需要代理时见[网络与代理](#网络与代理)。 |
+| 无法添加 Gemini 自定义连接器 | 检查账号是否支持自定义连接器，以及工作或学校管理员是否限制该功能；账号关联过期时重新开始连接。参见[上游 Gemini 指南](https://desktopcommander.app/help/getting-started/connect-to-gemini)。 |
+| Gemini 操作报错或响应延迟 | 重试前核对目标设备和实际结果；报错或延迟不代表写入或删除一定没有执行。 |
 | 页面显示状态待确认 | 检查运行控制台的终端；不要因为页面失联就停止容器。 |
 
 镜像下载使用 Docker daemon 的网络和代理设置，控制台的 HTTP(S) 代理选项用于构建和设备运行。下载失败可查看日志，检查 GHCR 连通性、镜像是否已公开和对应版本是否已发布，再重试或选择源码构建。CLI 下载命令为 `npm run remote-device:pull`。
