@@ -150,6 +150,10 @@ if (!savedWorkspaceProfiles) {
 }
 let WORKSPACE = EXPLICIT_WORKSPACE ? STARTUP_WORKSPACE : savedWorkspaceProfiles.activeWorkspace;
 let PROJECT = PROJECT_OVERRIDE || savedWorkspaceProfiles.deviceProject || DEFAULT_PROJECT;
+if (EXPLICIT_WORKSPACE && savedWorkspaceProfiles.deletedWorkspaces?.includes(WORKSPACE)) {
+  console.error(`Workspace "${WORKSPACE}" has been deleted. Remove --workspace or choose another workspace.`);
+  process.exit(2);
+}
 if (!savedWorkspaceProfiles.workspaces[WORKSPACE]) {
   savedWorkspaceProfiles.workspaces[WORKSPACE] = projectWorkspaceProfile(WORKSPACE_ROOT, WORKSPACE);
 }

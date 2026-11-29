@@ -105,7 +105,7 @@ Gemini can use Desktop Commander Remote through a custom connector when the feat
 
 The connector can send information from Gemini to Desktop Commander Remote and invoke the tools exposed by the connected device. It can access files in the folders mounted into the sandbox with their configured permissions. Use this project's console to start the sandbox device; the host installation commands in the [upstream Gemini guide](https://desktopcommander.app/help/getting-started/connect-to-gemini) are for running Desktop Commander directly on the host, outside this sandbox.
 
-Custom connector availability depends on the Gemini account and settings; a work or school administrator may restrict it. A connection error or delayed response does not prove an operation did not run: inspect the actual result before retrying writes or deletes. The [README](../README.md#platform-status) records the scope and limits of the Gemini checks performed so far.
+Custom connectors require an eligible personal Google Account and supported settings; work and school Google Accounts are not eligible (see [Google's custom apps eligibility guide](https://support.google.com/gemini/answer/17209137)). A connection error or delayed response does not prove an operation did not run: inspect the actual result before retrying writes or deletes. The [README](../README.md#platform-status) records the scope and limits of the Gemini checks performed so far.
 
 ## Upgrading and revoking authorization
 
@@ -234,7 +234,7 @@ Writes to mounted folders are also limited by host file permissions. These limit
 | Folder picker does not open | Restart the console from a terminal in your desktop session, not over SSH. |
 | Linux: mount refused | Give the folder to your primary group and grant group read/traverse (or write) access, or choose another folder. |
 | Device does not come online | Check **View logs**, `npm run remote-device:status`, and the [Desktop Commander device page](https://mcp.desktopcommander.app/). If your network needs a proxy, see [Network and proxies](#network-and-proxies). |
-| Gemini custom connector cannot be added | Check whether the account can use custom connectors and whether a work or school administrator restricts them. If account linking has expired, start the custom connector flow again. See the [upstream Gemini guide](https://desktopcommander.app/help/getting-started/connect-to-gemini). |
+| Gemini custom connector cannot be added | Custom connectors require an eligible personal Google Account (work and school accounts are not eligible); check [Google's custom apps eligibility guide](https://support.google.com/gemini/answer/17209137). If account linking has expired, start the custom connector flow again. See also the [upstream Gemini guide](https://desktopcommander.app/help/getting-started/connect-to-gemini). |
 | Gemini reports a failed or delayed operation | Check the targeted device and actual result before retrying. An error or delayed response does not establish that a write or delete did not run. |
 | The page says status is unconfirmed | Check the terminal running the console. Do not stop the container just because the page lost contact. |
 

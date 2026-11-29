@@ -105,7 +105,7 @@ Gemini 账号具备自定义连接器功能时，可以通过 Desktop Commander 
 
 连接器可以向 Desktop Commander Remote 发送 Gemini 中的相关信息，并调用连接设备提供的工具；它能按配置的权限访问挂载进沙箱的文件夹。请通过本项目控制台启动沙箱设备；[上游 Gemini 指南](https://desktopcommander.app/help/getting-started/connect-to-gemini)中的宿主机安装命令会在沙箱外直接运行 Desktop Commander。
 
-自定义连接器是否可用取决于 Gemini 账号和设置；工作或学校账号可能受管理员限制。连接报错或响应延迟不代表操作一定没有执行，重试写入或删除前请先核对实际结果。目前已做的 Gemini 验证及其边界见 [README](../README.zh-CN.md#平台支持)。
+自定义连接器需要符合条件的个人 Google 账号及对应设置，不支持工作或学校账号（见 [Google 自定义应用资格说明](https://support.google.com/gemini/answer/17209137)）。连接报错或响应延迟不代表操作一定没有执行，重试写入或删除前请先核对实际结果。目前已做的 Gemini 验证及其边界见 [README](../README.zh-CN.md#平台支持)。
 
 ## 升级与撤销授权
 
@@ -234,7 +234,7 @@ npm run remote-device:logs -- show 0123456789abcdef   # 原样输出，未脱敏
 | 文件夹选择器打不开 | 从桌面会话的终端重新启动控制台，不要通过 SSH。 |
 | Linux：挂载被拒绝 | 把文件夹交给你的主组，并给组读取/进入（或写入）权限，或换一个文件夹。 |
 | 设备一直不上线 | 查看“查看日志”、`npm run remote-device:status` 和 [Desktop Commander 设备页](https://mcp.desktopcommander.app/)。网络需要代理时见[网络与代理](#网络与代理)。 |
-| 无法添加 Gemini 自定义连接器 | 检查账号是否支持自定义连接器，以及工作或学校管理员是否限制该功能；账号关联过期时重新开始连接。参见[上游 Gemini 指南](https://desktopcommander.app/help/getting-started/connect-to-gemini)。 |
+| 无法添加 Gemini 自定义连接器 | 自定义连接器需要符合条件的个人 Google 账号，不支持工作或学校账号，请核对 [Google 自定义应用资格说明](https://support.google.com/gemini/answer/17209137)；账号关联过期时重新开始连接。另见[上游 Gemini 指南](https://desktopcommander.app/help/getting-started/connect-to-gemini)。 |
 | Gemini 操作报错或响应延迟 | 重试前核对目标设备和实际结果；报错或延迟不代表写入或删除一定没有执行。 |
 | 页面显示状态待确认 | 检查运行控制台的终端；不要因为页面失联就停止容器。 |
 

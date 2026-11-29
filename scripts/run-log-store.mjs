@@ -104,9 +104,8 @@ export function createRunLogStore({
   }
 
   async function listRunLogs() {
-    const latestJob = getLatestJob();
-    const activeJob = getActiveJob();
-    if (latestJob?.persistChain) await latestJob.persistChain.catch(() => {});
+    const initialLatest = getLatestJob();
+    if (initialLatest?.persistChain) await initialLatest.persistChain.catch(() => {});
     const names = await readdir(logDirectory, { withFileTypes: true }).catch((error) => {
       if (error.code === 'ENOENT') return [];
       throw error;
@@ -120,6 +119,8 @@ export function createRunLogStore({
       if (!details.isFile() || details.isSymbolicLink()) continue;
       if (!await isOwnedRunLog(path)) continue;
       const runId = match[3];
+      const latestJob = getLatestJob();
+      const activeJob = getActiveJob();
       records.push({
         id: runId,
         workspace: match[1],

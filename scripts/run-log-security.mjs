@@ -49,7 +49,11 @@ export function advanceAuthorizationState(job, value, now = Date.now()) {
   const lifetime = /^Code expires in (\d+) minutes\.$/.exec(line);
   if (lifetime && job.authorizationUrl) {
     const minutes = Number(lifetime[1]);
-    if (Number.isSafeInteger(minutes)) job.authorizationExpiresAt = now + minutes * 60_000;
+    if (Number.isSafeInteger(minutes)) {
+      // Upstream prints Math.floor(expires_in / 60), so "0 minutes" still leaves
+      // up to 59 seconds; keep a 1-minute window instead of expiring immediately.
+      job.authorizationExpiresAt = now + (minutes === 0 ? 1 : minutes) * 60_000;
+    }
   }
 }
 

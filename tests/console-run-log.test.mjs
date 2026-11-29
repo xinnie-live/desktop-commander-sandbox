@@ -8,6 +8,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { advanceAuthorizationState, expireAuthorizationState } from '../scripts/run-log-security.mjs';
+import { createRunLogStore } from '../scripts/run-log-store.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const CONSOLE = join(ROOT, 'scripts/console.mjs');
@@ -174,8 +175,54 @@ test('authorization state follows challenge, verified and expiry status lines on
   line('1. Verify this device in your browser:');
   line('https://mcp.desktopcommander.app/device/verify?user_code=EF56-GH78');
   assert.equal(job.authorizationVersion, 2);
+  line('remote-device-1  | [14:14:00] Code expires in 0 minutes.', 2000);
+  expireAuthorizationState(job, 2000);
+  assert.equal(job.authorizationUrl, 'https://mcp.desktopcommander.app/device/verify?user_code=EF56-GH78');
+  expireAuthorizationState(job, 61999);
+  assert.equal(job.authorizationUrl, 'https://mcp.desktopcommander.app/device/verify?user_code=EF56-GH78');
+  expireAuthorizationState(job, 62000);
+  assert.equal(job.authorizationUrl, null);
+  line('1. Verify this device in your browser:');
+  line('https://mcp.desktopcommander.app/device/verify?user_code=IJ90-KL12');
+  assert.equal(job.authorizationVersion, 3);
   line('remote-device-1  | [14:14:01] ✅ Device verified');
   assert.equal(job.authorizationUrl, null);
+});
+
+test('listRunLogs reflects job completion that occurs while awaiting log persistence', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'rds-log-store-'));
+  try {
+    let latestJob = null;
+    let activeJob = null;
+    const store = createRunLogStore({
+      logDirectory: dir,
+      getProject: () => 'trial-project',
+      getWorkspace: () => 'default',
+      getWorkspaceLabel: () => 'default',
+      getLatestJob: () => latestJob,
+      getActiveJob: () => activeJob,
+    });
+    const job = {
+      id: '0123456789abcdef',
+      kind: 'start',
+      startedAt: '2026-11-29T15:00:00.000Z',
+    };
+    await store.prepareRunLog(job);
+    latestJob = job;
+    activeJob = job;
+    let releasePersist;
+    job.persistChain = new Promise((resolvePersist) => { releasePersist = resolvePersist; });
+    const listing = store.listRunLogs();
+    activeJob = null;
+    releasePersist();
+    const runs = await listing;
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0].id, job.id);
+    assert.equal(runs[0].current, true);
+    assert.equal(runs[0].active, false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 testWithFakeDocker('dismissal survives refresh without claiming success; new challenges remain actionable', async () => {

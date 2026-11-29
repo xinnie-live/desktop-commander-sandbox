@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -98,6 +98,45 @@ test('unsaved explicit workspace is stable while real external edits are detecte
       child.kill('SIGTERM');
       await closed;
     }
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
+test('explicit --workspace naming a previously deleted workspace is rejected at startup', async () => {
+  const temp = await mkdtemp(join(tmpdir(), 'rds-deleted-explicit-'));
+  const project = join(temp, 'project');
+  const config = join(temp, 'config');
+  const configFile = join(config, 'desktop-commander-sandbox', 'workspace-profiles.json');
+  try {
+    await mkdir(project);
+    await cp(join(source, 'scripts'), join(project, 'scripts'), { recursive: true });
+    await cp(join(source, 'web'), join(project, 'web'), { recursive: true });
+    await cp(join(source, 'package.json'), join(project, 'package.json'));
+    await cp(join(source, 'compose.yaml'), join(project, 'compose.yaml'));
+    await mkdir(dirname(configFile), { recursive: true });
+    await writeFile(configFile, JSON.stringify({
+      version: 1,
+      activeWorkspace: 'default',
+      deviceProject: 'default-project',
+      workspaces: {
+        default: { label: 'default', directory: join(project, 'sandbox-workspace', 'default', 'work'), readOnly: false, mounts: [] },
+      },
+      deletedWorkspaces: ['removed-trial'],
+    }));
+    const env = {
+      ...process.env,
+      REMOTE_DEVICE_SANDBOX_CONFIG_HOME: config,
+      REMOTE_DEVICE_SANDBOX_LOG_HOME: join(temp, 'logs'),
+      REMOTE_DEVICE_CONSOLE_PORT: '0',
+    };
+    delete env.REMOTE_DEVICE_PROJECT;
+    delete env.REMOTE_DEVICE_WORKSPACE;
+    const result = spawnSync(process.execPath, [
+      join(project, 'scripts', 'console.mjs'), 'dashboard', '--no-open', '--workspace', 'removed-trial',
+    ], { cwd: project, env, encoding: 'utf8', timeout: 10_000 });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /removed-trial.*deleted/i);
+  } finally {
     await rm(temp, { recursive: true, force: true });
   }
 });

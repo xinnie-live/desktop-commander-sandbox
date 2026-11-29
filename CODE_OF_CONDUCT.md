@@ -58,10 +58,9 @@ official repository issues, pull requests, and discussions.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the repository maintainer via [GitHub](https://github.com/xinnie-live)
-or through GitHub's private reporting tools on this repository
-([Security Advisories](https://github.com/xinnie-live/desktop-commander-sandbox/security/advisories/new)
-for urgent private reports). All complaints will be reviewed and investigated
-promptly and fairly.
+or through GitHub's abuse and harassment reporting tools
+([Reporting abuse or spam](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam)).
+All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the
 reporter of any incident.
