@@ -10,7 +10,7 @@ How to let a web AI (ChatGPT, Claude, or Gemini) analyze files, edit code, insta
 |---|---|---|
 | Host (macOS / Windows / Linux) | Docker, the local console, your original files | Tools and dependencies installed on the host do not exist in the container. |
 | Container (Linux) | The AI's terminal, scripts and tests | `/workspace` is a mapped path; `127.0.0.1` inside the container is the container itself. |
-| Web client and Remote service | The model and its tool calls | A running container does not prove the cloud connection or your app is healthy. |
+| Web client and Remote service | The model and its tool calls | Check the client or device page for cloud connectivity and your app directly for app health. |
 
 Have the AI check the directory, OS, CPU architecture and available tools first. The image is based on Node.js 22; do not assume Python, uv, Git, ripgrep, compilers or browsers are present.
 
@@ -36,7 +36,7 @@ Copy only the source files and manifests the task needs. Skip host `.venv`, `nod
   .container-runtime/   # Linux-only: runtime copy, .venv, node_modules, output
 ```
 
-Use this when you want results visible on the host. **Every write here lands on the host.** This is organization, not a security boundary. Add `.container-runtime/` to that project's own `.gitignore`. Run installers inside the copy, not at the `/workspace` root, so Linux `node_modules` never mixes with the host's.
+Use this when you want results visible on the host. **Every write here lands on the host**—this keeps files tidy, while actual access limits still come from mount permissions. Add `.container-runtime/` to that project's own `.gitignore`. Run installers inside the copy, not at the `/workspace` root, so Linux `node_modules` never mixes with the host's.
 
 ## Installing dependencies
 
@@ -61,7 +61,7 @@ node -e "const fs=require('node:fs'); const assert=require('node:assert/strict')
 cp report.json /workspace/container-demo/report.json
 ```
 
-Expect `PASS: 2 lines`, and `{"lines":2}` in `container-demo/report.json` on the host. This checks reading, isolated processing and write-back. It does not prove pairing stability, network access or your app's health.
+Expect `PASS: 2 lines`, and `{"lines":2}` in `container-demo/report.json` on the host. This checks file reading, isolated processing, and write-back.
 
 ## A reusable task brief
 
@@ -69,23 +69,23 @@ Paste this at the start of a session:
 
 > You are using Remote Device inside a Linux container. First confirm the directory, architecture, tool versions, and mount permissions. Source is at `/workspace`; use `/home/tool/runs/<project-name>` for a runtime copy. Do not reuse host `.venv`, `node_modules`, or database directories. Copy only explicitly needed source files and dependency manifests, not credentials. Before installation, identify missing tools, fixed versions, installation paths, and network access, then act within this task's authorization. Write back only approved source changes or outputs and report changes and tests actually run. Do not modify Sandbox control source, Docker settings, host permissions, or stop Remote Device. When starting an application, record its command, working directory, ports, configuration mode, and process identifier without printing secrets. Verify process health, HTTP, dependencies, and target behavior separately; state what remains unverified.
 
-The brief supplements the real mount permissions and container limits; it does not replace them.
+This brief guides the AI's workflow on top of the container's real mount permissions and isolation.
 
 ## Network, certificates and previews
 
-- **A certificate error is not a dead network.** `CERTIFICATE_VERIFY_FAILED` can come from the server chain, the runtime trust store or an enterprise proxy CA. Configure trusted CAs explicitly for the process that needs them. Never use `verify=False`, `curl -k` or disable TLS to pass a check.
+- **Check TLS certificates when HTTPS fails.** `CERTIFICATE_VERIFY_FAILED` can come from the server chain, the runtime trust store, or an enterprise proxy CA. Configure trusted CAs explicitly for the process that needs them instead of using `verify=False` or `curl -k`.
 - **Container localhost is not host localhost.** To reach an authorized host service, use `host.docker.internal`. The service's bind address, the firewall and authentication still apply.
 - **No preview ports are published.** An app listening inside the container is not reachable from your host browser by default. Do not let the AI edit Compose, publish ports or disable the firewall without your approval.
 - **Plain HTTP limits browser features.** For example, the Clipboard API needs a secure context. Apps should fall back gracefully.
 
 ## Verify layer by layer
 
-| Layer | Verify | Does not prove |
+| Layer | What to check | Check separately |
 |---|---|---|
-| Local console | Local URL works, status is fresh | Cloud connection |
-| Container | Docker reports running | App, model or data service health |
-| App process | Right directory, command, config and port | Business behavior |
-| HTTP / dependencies | Real responses and authorized connections | A 200 on the home page is not full success |
-| Target task | Required result from synthetic input | One passing case is not full coverage |
+| Local console | Local URL responds and status is fresh | Cloud connection on the device page |
+| Container | Docker reports the container running | App, model, or external service health |
+| App process | Expected directory, command, config, and port | Actual business behavior |
+| HTTP / dependencies | Real endpoint responses and authorized connections | Full user flows beyond a home-page `200` |
+| Target task | Expected output from synthetic input | Edge cases beyond a single sample |
 
 When reporting a problem, include error categories, exit codes and a synthetic reproduction. Real run logs can contain tool arguments, file contents and secrets; never attach them to public issues.

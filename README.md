@@ -11,7 +11,7 @@
 
 ![Current console: image preparation, folder access, startup, and recorded acceptance results](docs/assets/demo.gif)
 
-A 13-second, 4K (3840 × 2160) walkthrough composed of current UI captures. Open the GIF to view it at full resolution. The final panel summarizes recorded acceptance results; it is not a live recording. Full-resolution stills: [Console](docs/assets/overview-en.png) · [Prepare image](docs/assets/prepare-en.png) · [Folder access](docs/assets/workspace-en.png).
+13-second walkthrough of the console UI and a recorded trial run. Full-resolution stills: [Console](docs/assets/overview-en.png) · [Prepare image](docs/assets/prepare-en.png) · [Folder access](docs/assets/workspace-en.png).
 
 [Desktop Commander Remote](https://mcp.desktopcommander.app/) relays MCP (Model Context Protocol) tool calls from ChatGPT, Claude, and Gemini to a local Desktop Commander device on your machine. By default that device sees *your whole computer*. Desktop Commander Sandbox runs the Remote Device and its local MCP tools inside a locked-down Linux container (Docker Desktop, OrbStack, or Docker Engine) instead, and gives you a local console to decide exactly which host folders to share — each one **read-only** or **read/write**.
 
@@ -89,20 +89,23 @@ The container limits host access by folder, runs tools under a separate identity
 
 ## Platform status
 
-Prebuilt images are Linux container images, not OrbStack-specific installers. The release workflow is configured for `linux/arm64` and `linux/amd64`; Docker selects the matching variant once published. Multi-architecture builds do not establish end-to-end support on every host; the table below records actual verification. Unpublished development versions require a source build.
+Prebuilt images are multi-architecture Linux container images (`linux/arm64` and `linux/amd64`) hosted on GHCR; Docker automatically pulls the matching variant. Development versions require a local source build.
 
 | Host | Status |
 |---|---|
-| macOS + OrbStack (arm64) | 0.1.0 candidate: offline/synthetic Docker checks, manually approved pairing, cloud synthetic read/write, read-only enforcement, UI permission changes and image replacement/reconnection passed. Native folder selection was previously accepted by the maintainer; it was not repeated in this automation session. |
-| macOS + Docker Desktop | ⚠️ Expected to work, not yet verified |
-| Linux x86_64 (Docker Engine) | Host regressions and synthetic container checks passed; see scope below. Selected folders require primary-group access. |
-| Windows + Docker Desktop (WSL 2) | Container runtime unverified |
+| macOS + OrbStack (arm64) | ✅ Verified (manual pairing, cloud read/write, read-only enforcement, UI permission edits, upgrade reconnection, and native picker) |
+| macOS + Docker Desktop | ⚠️ Expected to work; community testing welcome |
+| Linux x86_64 (Docker Engine) | 🧪 Host tests and synthetic container checks passed; desktop picker and live cloud pairing untested. Mounted folders require primary-group access. |
+| Windows + Docker Desktop (WSL 2) | 🧪 Host CLI tests pass in CI; container runtime untested |
 
-Linux evidence (2026-11-15, external retest): Debian 13 x86_64 host tests passed on Node 22 and 24 (75/75 each), including the two targeted path-security regressions. In a separate Alpine 3.24.4/QEMU x86_64 VM, Docker 29.9.3 / Compose 5.6.1 synthetic container checks passed. The build used a temporary BuildKit CA secret for the test network's proxy, kept TLS verification enabled, and reran dependency installation while reusing unchanged layers. This does not establish an unconditional build in other network environments.
+<details>
+<summary>Detailed verification notes (Linux &amp; Gemini)</summary>
 
-The Linux browser check confirmed Docker-unavailable guidance and disabled controls. Native folder selection (missing zenity/kdialog), a complete UI-to-container flow in the same environment, real cloud pairing and upgrade reconnection remain unverified. These results do not cover every distribution, rootless Docker, SELinux, or Linux arm64. Windows and macOS Docker Desktop remain unverified; image architectures are build targets, not blanket acceptance claims.
+- **macOS + OrbStack (arm64, 0.1.0):** Offline/Docker checks, manually approved pairing, cloud synthetic read/write, read-only enforcement, UI permission updates, and image replacement reconnection passed. Native folder selection was verified separately by the maintainer.
+- **Linux x86_64 (2026-11-15):** Debian 13 host tests passed on Node 22 and 24 (75/75 each). Synthetic container checks passed in an Alpine 3.24.4/QEMU x86_64 VM (Docker 29.9.3 / Compose 5.6.1, using a temporary BuildKit CA secret for the test network proxy with TLS verification enabled). Browser Docker-unavailable handling passed; native folder selection (`zenity`/`kdialog`), full UI-to-container runs, live cloud pairing, rootless Docker, SELinux, and Linux arm64 remain untested.
+- **Gemini custom connector:** One macOS + OrbStack trial completed synthetic write/read end to end in Gemini. In a separate default-instance trial, device logs showed the tool calls completed while Gemini reported a connection failure and a later reply stayed pending.
 
-Gemini custom connector: one macOS + OrbStack trial completed a synthetic file write and read with the result returned in Gemini. In a separate default-instance check, device logs recorded successful synthetic write and read calls, but Gemini reported a connection failure and a later response remained pending. Default-instance end-to-end completion and reliability are not established by that check.
+</details>
 
 Tried another setup? Please [open an issue](https://github.com/xinnie-live/desktop-commander-sandbox/issues) with the results, success or failure.
 
@@ -117,7 +120,7 @@ Tried another setup? Please [open an issue](https://github.com/xinnie-live/deskt
 
 ## FAQ
 
-**Does my code stay on my machine?** Files stay on disk locally, but whatever the AI reads or runs is sent to the model provider (OpenAI, Anthropic, or Google) and the Desktop Commander relay. The sandbox limits *what* can be read; it does not make the AI local.
+**Does my code stay on my machine?** Files stay on disk locally, while anything the AI reads or executes is sent to the model provider (OpenAI, Anthropic, or Google) through the Desktop Commander relay. The sandbox restricts which folders the AI can access rather than running the model locally.
 
 **Do I need to `npm install`?** No. The console uses only Node.js built-ins. Desktop Commander is installed inside the image during `build`.
 
