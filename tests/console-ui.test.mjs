@@ -15,7 +15,7 @@ function fixture() {
     if (!nodes.has(selector)) nodes.set(selector, { textContent: '', hidden: false, dataset: {}, classList: { toggle() {} }, setAttribute() {} });
     return nodes.get(selector);
   };
-  const state = { failStatus: false, failOutput: false, notices: [], reads: 0 };
+  const state = { failStatus: false, failOutput: false, workspaceError: '', notices: [], reads: 0 };
   const context = vm.createContext({
     $: element, Date, translateText,
     languagePicker: { language: 'en' },
@@ -29,7 +29,7 @@ function fixture() {
     async api() {
       state.reads++;
       if (state.failStatus) throw new Error('Synthetic status unavailable');
-      return { status: { state: 'running', imagesReady: true, workspace: 'trial', project: 'trial', workspaceReadOnly: true } };
+      return { status: { state: 'running', imagesReady: true, workspace: 'trial', project: 'trial', workspaceReadOnly: true }, workspaceError: state.workspaceError };
     },
     async refreshOutput() { if (state.failOutput) throw new Error('Synthetic log unavailable'); },
   });
@@ -68,6 +68,17 @@ test('a log request failure does not invalidate a successfully read container st
   assert.equal(f.state.notices.at(-1), 'Synthetic log unavailable');
 });
 
+test('a fixed project keeps its confirmed container state when its workspace cannot refresh', async () => {
+  const f = fixture();
+  f.state.workspaceError = 'Synthetic workspace deleted';
+  f.state.failOutput = true;
+  await f.refresh();
+  assert.equal(f.element('.overview').dataset.state, 'running');
+  assert.equal(f.element('#status-freshness').hidden, true);
+  assert.equal(f.element('#build-guide').hidden, true);
+  assert.equal(f.state.notices.at(-1), 'Synthetic workspace deleted');
+});
+
 test('first status failure and language changes never invent a last-confirmed time', async () => {
   const f = fixture();
   f.state.failStatus = true;
@@ -84,7 +95,7 @@ test('run history refreshes on job transitions even when the output cursor alrea
   const node = () => ({ hidden: false, disabled: false, textContent: '', classList: { toggle() {} } });
   const context = vm.createContext({
     $: (selector) => { if (!labels.has(selector)) labels.set(selector, node()); return labels.get(selector); }, Date, languagePicker: { language: 'en' },
-    currentProjectState: 'running', currentImagesReady: true, actionInProgress: false, statusUnavailable: false,
+    currentProjectState: 'running', currentImagesReady: true, actionInProgress: false, statusUnavailable: false, workspaceStatusError: '',
     currentRunId: null, currentAuthorizationUrl: '', selectedRunId: null,
     logsDialog: { open: true }, outputState: node(),
     buildButton: node(), startButton: node(), stopButton: node(),
@@ -109,22 +120,151 @@ test('run history refreshes on job transitions even when the output cursor alrea
   assert.equal(refreshes, 4, 'stop and restart must update saved/active history');
 });
 
-test('completed authorization dismisses the prompt without claiming cloud verification', () => {
-  let click;
-  let closed = false;
+test('authorization dismissal survives refresh without claiming success; a new challenge prompts again', async () => {
+  let dismissed = false;
   let notice = '';
-  const context = vm.createContext({
-    authorizationCheckButton: { addEventListener(event, handler) { click = handler; } },
-    authorizationDialog: { close() { closed = true; } },
-    currentRunId: 'synthetic-run', authorizationPromptedRunId: null,
-    showNotice(message) { notice = message; },
-  });
-  const begin = app.indexOf("authorizationCheckButton.addEventListener('click', () => {");
-  vm.runInContext(app.slice(begin, app.indexOf("document.querySelectorAll('dialog')", begin)), context);
-  click();
-  assert.equal(closed, true);
-  assert.equal(context.authorizationPromptedRunId, 'synthetic-run');
+  const requests = [];
+  function fixture() {
+    const handlers = new Map();
+    const nodes = new Map();
+    const node = (id) => {
+      if (!nodes.has(id)) nodes.set(id, { hidden: true, textContent: '', addEventListener(event, callback) { handlers.set(`${id}:${event}`, callback); } });
+      return nodes.get(id);
+    };
+    const dialog = { open: false, close() { this.open = false; }, addEventListener(event, callback) { handlers.set(`dialog:${event}`, callback); } };
+    const context = vm.createContext({
+      URL, currentRunId: 'synthetic-run', currentAuthorizationVersion: 1,
+      currentAuthorizationUrl: 'https://mcp.desktopcommander.app/device/verify?user_code=TEST-CODE',
+      currentAuthorizationDismissed: dismissed, authorizationPromptedRunId: null,
+      authorizationPromptedVersion: 0, authorizationManuallyOpened: false,
+      authorizationDialog: dialog, authorizationLink: Object.assign(node('link'), { removeAttribute() {} }),
+      authorizationCode: node('code'), authorizationState: node('state'), authorizationFeedbackDetail: node('detail'),
+      authorizationCheckButton: node('check'), $: node,
+      isSupportedAuthorizationUrl: (url) => url.hostname === 'mcp.desktopcommander.app',
+      resetAuthorizationFeedback() {}, openDialog(target) { target.open = true; },
+      document: { querySelectorAll() { return [dialog]; } }, workspaceCreateDialog: {}, actionInProgress: false,
+      showNotice(message) { notice = message; },
+      async api(path, options) { requests.push({ path, body: options.body }); dismissed = true; },
+    });
+    const begin = app.indexOf('function updateAuthorizationEntry()');
+    vm.runInContext(app.slice(begin, app.indexOf('function renderRunHistory()', begin)), context);
+    return { context, dialog, handlers, node, update: () => vm.runInContext('updateAuthorizationEntry()', context) };
+  }
+
+  const first = fixture();
+  first.update();
+  assert.equal(first.dialog.open, true);
+  first.handlers.get('check:click')();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(first.dialog.open, false);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].path, '/api/authorization-dismiss');
+  assert.equal(requests[0].body.runId, 'synthetic-run');
+  assert.equal(requests[0].body.authorizationVersion, 1);
   assert.match(notice, /不会代为确认云端授权/);
+
+  const refreshed = fixture();
+  refreshed.update();
+  assert.equal(refreshed.dialog.open, false, 'dismissal suppresses a repeated prompt after refresh');
+  assert.equal(refreshed.node('#authorization-reopen').hidden, false, 'the pending challenge remains accessible');
+  refreshed.handlers.get('#authorization-reopen:click')();
+  assert.equal(refreshed.dialog.open, true);
+  const requestsBeforeReopenClose = requests.length;
+  refreshed.handlers.get('#authorization-close:click')();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(refreshed.dialog.open, false);
+  assert.equal(requests.length, requestsBeforeReopenClose, 'closing a reopened dismissed dialog does not re-post');
+  refreshed.context.currentAuthorizationUrl = 'https://mcp.desktopcommander.app/device/verify?user_code=NEXT-CODE';
+  refreshed.context.currentAuthorizationVersion = 2;
+  refreshed.context.currentAuthorizationDismissed = false;
+  refreshed.update();
+  assert.equal(refreshed.dialog.open, true, 'a new challenge in the same run must prompt');
+  refreshed.context.currentAuthorizationUrl = '';
+  refreshed.update();
+  assert.equal(refreshed.dialog.open, false);
+  assert.equal(refreshed.node('#authorization-reopen').hidden, true);
+
+  for (const mode of ['#authorization-close:click', 'dialog:cancel', 'dialog:click']) {
+    dismissed = false;
+    const instance = fixture();
+    instance.update();
+    let prevented = false;
+    instance.handlers.get(mode)({ target: instance.dialog, preventDefault() { prevented = true; } });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(instance.dialog.open, false, `${mode} must close the dialog`);
+    if (mode === 'dialog:cancel') assert.equal(prevented, true);
+    const afterRefresh = fixture();
+    afterRefresh.update();
+    assert.equal(afterRefresh.dialog.open, false, `${mode} must persist only the dismissal`);
+    assert.equal(afterRefresh.node('#authorization-reopen').hidden, false);
+  }
+});
+
+test('closing a stale authorization prompt reconciles silently on 409 without error notice', async () => {
+  const notices = [];
+  let refreshedOutput = 0;
+  const handlers = new Map();
+  const nodes = new Map();
+  const node = (id) => {
+    if (!nodes.has(id)) nodes.set(id, { hidden: true, textContent: '', addEventListener(event, callback) { handlers.set(`${id}:${event}`, callback); } });
+    return nodes.get(id);
+  };
+  const dialog = { open: false, close() { this.open = false; }, addEventListener(event, callback) { handlers.set(`dialog:${event}`, callback); } };
+  const context = vm.createContext({
+    URL, currentRunId: 'synthetic-run', currentAuthorizationVersion: 1,
+    currentAuthorizationUrl: 'https://mcp.desktopcommander.app/device/verify?user_code=TEST-CODE',
+    currentAuthorizationDismissed: false, authorizationPromptedRunId: null,
+    authorizationPromptedVersion: 0, authorizationManuallyOpened: false,
+    authorizationDialog: dialog, authorizationLink: Object.assign(node('link'), { removeAttribute() {} }),
+    authorizationCode: node('code'), authorizationState: node('state'), authorizationFeedbackDetail: node('detail'),
+    authorizationCheckButton: node('check'), $: node,
+    isSupportedAuthorizationUrl: (url) => url.hostname === 'mcp.desktopcommander.app',
+    resetAuthorizationFeedback() {}, openDialog(target) { target.open = true; },
+    document: { querySelectorAll() { return [dialog]; } }, workspaceCreateDialog: {}, actionInProgress: false,
+    showNotice(message) { notices.push(message); },
+    refreshOutput() { refreshedOutput += 1; },
+    async api() {
+      const error = new Error('授权提示已变化，请刷新当前状态。');
+      error.status = 409;
+      throw error;
+    },
+  });
+  const begin = app.indexOf('function updateAuthorizationEntry()');
+  vm.runInContext(app.slice(begin, app.indexOf('function renderRunHistory()', begin)), context);
+  vm.runInContext('updateAuthorizationEntry()', context);
+  assert.equal(dialog.open, true);
+  handlers.get('#authorization-close:click')();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(dialog.open, false);
+  assert.deepEqual(notices, []);
+  assert.equal(refreshedOutput, 1);
+});
+
+test('pending authorization entry is translated', () => {
+  assert.equal(translateText('查看设备授权', 'en'), 'View device authorization');
+});
+
+test('job polling accepts a cleared authorization URL rather than retaining the previous one', () => {
+  const nodes = new Map();
+  const node = () => ({ hidden: false, disabled: false, textContent: '', classList: { toggle() {} } });
+  const context = vm.createContext({
+    $: (key) => { if (!nodes.has(key)) nodes.set(key, node()); return nodes.get(key); },
+    Date, languagePicker: { language: 'en' }, currentProjectState: 'running',
+    currentImagesReady: true, actionInProgress: false, statusUnavailable: false, workspaceStatusError: '',
+    currentRunId: null, currentAuthorizationUrl: '', currentAuthorizationVersion: 0,
+    currentAuthorizationDismissed: false, selectedRunId: null, logsDialog: { open: false },
+    outputState: node(), buildButton: node(), startButton: node(), stopButton: node(),
+    updateManagementControls() {}, updateResourceControls() {}, updateAuthorizationEntry() {},
+    renderCurrentLogPreview() {}, resetAuthorizationFeedback() {}, loadRunHistory() {},
+  });
+  vm.runInContext(app.slice(app.indexOf('let renderedJob = null;'), app.indexOf("let currentProjectState = 'unknown';")), context);
+  context.job = { id: 'run', kind: 'start', phase: 'running', startedAt: '2026-11-29T00:00:00Z',
+    authorizationUrl: 'https://mcp.desktopcommander.app/device/verify?user_code=TEST-CODE', authorizationVersion: 1, authorizationDismissed: false };
+  vm.runInContext('renderJob(job)', context);
+  assert.match(context.currentAuthorizationUrl, /TEST-CODE/);
+  context.job.authorizationUrl = null;
+  vm.runInContext('renderJob(job)', context);
+  assert.equal(context.currentAuthorizationUrl, '');
 });
 
 test('image preparation and device startup are sequential primary actions', () => {
@@ -133,7 +273,7 @@ test('image preparation and device startup are sequential primary actions', () =
   const build = node(), start = node(), stop = node();
   const context = vm.createContext({
     $: key => { if (!nodes.has(key)) nodes.set(key, node()); return nodes.get(key); },
-    currentProjectState: 'stopped', currentImagesReady: false, actionInProgress: false, statusUnavailable: false,
+    currentProjectState: 'stopped', currentImagesReady: false, actionInProgress: false, statusUnavailable: false, workspaceStatusError: '',
     currentRunId: null, logsDialog: { open: false }, outputState: node(),
     buildButton: build, startButton: start, stopButton: stop,
     updateManagementControls() {}, updateResourceControls() {},
@@ -158,4 +298,11 @@ test('image preparation and device startup are sequential primary actions', () =
   context.statusUnavailable = false;
   vm.runInContext('renderJob(null)', context);
   assert.equal(stop.disabled, false);
+  context.workspaceStatusError = 'Synthetic workspace deleted';
+  vm.runInContext('renderJob(null)', context);
+  assert.equal(stop.disabled, false);
+  context.currentProjectState = 'stopped';
+  vm.runInContext('renderJob(null)', context);
+  assert.equal(start.disabled, true);
+  assert.equal(build.disabled, true);
 });

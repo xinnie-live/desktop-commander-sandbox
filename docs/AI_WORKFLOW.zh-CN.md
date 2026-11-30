@@ -2,7 +2,7 @@
 
 [English](AI_WORKFLOW.md) | [简体中文](AI_WORKFLOW.zh-CN.md)
 
-介绍如何让网页端 AI（ChatGPT、Claude）在沙箱里分析文件、改代码、装依赖和跑测试。安装和配对见[使用指南](USAGE.zh-CN.md)。
+介绍如何让网页端 AI（ChatGPT、Claude、Gemini）在沙箱里分析文件、改代码、装依赖和跑测试。安装和配对见[使用指南](USAGE.zh-CN.md)。
 
 ## 先分清在哪个环境
 

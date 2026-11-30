@@ -119,7 +119,11 @@ let mountSnapshot = null;
 let mountsDirty = false;
 let transientOutput = '';
 let currentAuthorizationUrl = '';
+let currentAuthorizationVersion = 0;
+let currentAuthorizationDismissed = false;
 let authorizationPromptedRunId = null;
+let authorizationPromptedVersion = 0;
+let authorizationManuallyOpened = false;
 let currentRunId = null;
 let externalRunActive = false;
 let selectedRunId = null;
@@ -228,9 +232,15 @@ async function api(path, options = {}) {
   const data = await response.json().catch(() => ({}));
   if (response.status === 403) {
     lockPage();
-    throw new Error(data.error || '本地控制台会话已过期。');
+    const error = new Error(data.error || '本地控制台会话已过期。');
+    error.status = 403;
+    throw error;
   }
-  if (!response.ok) throw new Error(data.error || `请求失败（${response.status}）。`);
+  if (!response.ok) {
+    const error = new Error(data.error || `请求失败（${response.status}）。`);
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -261,14 +271,16 @@ function renderJob(job) {
   buildButton.classList.toggle('button-secondary', !showBuild);
   startButton.classList.toggle('button-primary', showStart);
   startButton.classList.toggle('button-secondary', !showStart);
-  startButton.disabled = statusUnavailable || actionInProgress || busy || currentProjectState === 'running';
-  for (const button of [startButton, buildButton, stopButton, $('#image-options-button'), $('#source-build-button'), $('#download-image-button')]) {
-    button.title = statusUnavailable ? $('#build-guide').textContent : '';
+  const startBlocked = statusUnavailable || Boolean(workspaceStatusError);
+  startButton.disabled = startBlocked || actionInProgress || busy || currentProjectState === 'running';
+  for (const button of [startButton, buildButton, $('#image-options-button'), $('#source-build-button'), $('#download-image-button')]) {
+    button.title = statusUnavailable ? $('#build-guide').textContent : workspaceStatusError;
   }
-  buildButton.disabled = statusUnavailable || actionInProgress || busy;
+  stopButton.title = statusUnavailable ? $('#build-guide').textContent : '';
+  buildButton.disabled = startBlocked || actionInProgress || busy;
   $('#image-options-button').hidden = !currentImagesReady || currentProjectState === 'running';
-  $('#image-options-button').disabled = statusUnavailable || actionInProgress || busy;
-  $('#source-build-button').disabled = statusUnavailable || actionInProgress || busy || currentProjectState === 'running';
+  $('#image-options-button').disabled = startBlocked || actionInProgress || busy;
+  $('#source-build-button').disabled = startBlocked || actionInProgress || busy || currentProjectState === 'running';
   stopButton.disabled = statusUnavailable || actionInProgress || (busy && !activeStart) || (['stopped', 'not-created'].includes(currentProjectState) && !activeStart);
   updateManagementControls();
   updateResourceControls();
@@ -296,7 +308,9 @@ function renderJob(job) {
   if (job.kind === 'start') {
     const when = new Date(job.startedAt).toLocaleString(languagePicker.language === 'zh' ? 'zh-CN' : 'en-US');
     $('#current-run-label').textContent = `${job.workspace || $('#workspace-name').textContent} · ${when}${job.logFilename ? ` · ${job.logFilename}` : ''}`;
-    currentAuthorizationUrl = job.authorizationUrl || currentAuthorizationUrl;
+    currentAuthorizationUrl = job.authorizationUrl || '';
+    currentAuthorizationVersion = job.authorizationVersion || 0;
+    currentAuthorizationDismissed = job.authorizationDismissed === true;
     updateAuthorizationEntry();
     if (job.logError) showNotice(job.logError);
     if (job.outputCleared) {
@@ -318,6 +332,7 @@ function renderJob(job) {
 let currentProjectState = 'unknown';
 let lastStatusConfirmedAt = null;
 let statusUnavailable = false;
+let workspaceStatusError = '';
 
 function renderStatusFreshness() {
   const label = $('#status-freshness');
@@ -341,9 +356,10 @@ function renderStatusFreshness() {
 }
 
 
-function renderStatus(status, job) {
+function renderStatus(status, job, workspaceError = '') {
   const overview = $('.overview');
   statusUnavailable = false;
+  workspaceStatusError = workspaceError;
   lastStatusConfirmedAt = new Date();
   renderStatusFreshness();
   currentProjectState = status.state;
@@ -351,8 +367,8 @@ function renderStatus(status, job) {
   $('#build-guide').textContent = currentImagesReady
     ? '镜像已就绪。点击“启动设备”；首次连接时按提示完成官方授权。'
     : '第 1 步：准备镜像（下载或源码构建，二选一）。完成后再启动设备。';
-  $('#build-guide').hidden = status.state === 'running';
-  $('#download-image-button').disabled = status.imageDownloadAvailable !== true;
+  $('#build-guide').hidden = status.state === 'running' || Boolean(workspaceStatusError);
+  $('#download-image-button').disabled = Boolean(workspaceStatusError) || status.imageDownloadAvailable !== true;
   $('#development-image-note').hidden = status.imageDownloadAvailable === true;
   overview.dataset.state = status.state === 'running' ? 'running' : status.state === 'partial' ? 'partial' : 'stopped';
   const stateLabel = status.state === 'running' ? '设备运行中' : status.state === 'partial' ? '设备状态异常' : '设备已停止';
@@ -1579,7 +1595,7 @@ async function refresh() {
   try {
     const data = await api('/api/status');
     statusReceived = true;
-    renderStatus(data.status, data.job);
+    renderStatus(data.status, data.job, data.workspaceError);
     let workspaceChanged = false;
     if (Number.isSafeInteger(data.workspaceRevision)) {
       if (lastWorkspaceRevision !== null && data.workspaceRevision !== lastWorkspaceRevision) {
@@ -1590,10 +1606,14 @@ async function refresh() {
       lastWorkspaceRevision = data.workspaceRevision;
     }
     if (data.status.state === 'running') {
-      if (!lastResourcePollAt || Date.now() - lastResourcePollAt >= 10_000) refreshResourceMetrics();
+      if (!workspaceStatusError && (!lastResourcePollAt || Date.now() - lastResourcePollAt >= 10_000)) refreshResourceMetrics();
     } else {
       lastResourcePollAt = 0;
       renderResourceSnapshot({ running: false });
+    }
+    if (workspaceStatusError) {
+      showNotice(translateText(workspaceStatusError, languagePicker.language));
+      return;
     }
     await refreshOutput();
     if (data.status.state === 'running' && !workspaceChanged) showNotice('', false);
@@ -1939,7 +1959,9 @@ function updateAuthorizationEntry() {
     const parsed = new URL(currentAuthorizationUrl);
     if (isSupportedAuthorizationUrl(parsed)) safeUrl = parsed.toString();
   } catch {}
+  $('#authorization-reopen').hidden = !safeUrl;
   if (!safeUrl) {
+    authorizationManuallyOpened = false;
     if (authorizationDialog.open) authorizationDialog.close();
     authorizationLink.removeAttribute('href');
     authorizationCode.textContent = '';
@@ -1952,13 +1974,43 @@ function updateAuthorizationEntry() {
   } catch {
     authorizationCode.textContent = '';
   }
-  if (currentRunId && authorizationPromptedRunId !== currentRunId) {
+  if (currentRunId && (authorizationPromptedRunId !== currentRunId || authorizationPromptedVersion !== currentAuthorizationVersion)) {
     authorizationPromptedRunId = currentRunId;
-    if (!authorizationDialog.open) openDialog(authorizationDialog);
+    authorizationPromptedVersion = currentAuthorizationVersion;
+    authorizationManuallyOpened = false;
+    resetAuthorizationFeedback();
+    if (!currentAuthorizationDismissed && !authorizationDialog.open) openDialog(authorizationDialog);
+  }
+  if (currentAuthorizationDismissed && !authorizationManuallyOpened && authorizationDialog.open) authorizationDialog.close();
+}
+
+async function dismissAuthorization() {
+  const runId = currentRunId;
+  const authorizationVersion = currentAuthorizationVersion;
+  authorizationManuallyOpened = false;
+  if (authorizationDialog.open) authorizationDialog.close();
+  if (!runId || !authorizationVersion || currentAuthorizationDismissed) return;
+  try {
+    await api('/api/authorization-dismiss', { method: 'POST', keepalive: true, body: { runId, authorizationVersion } });
+    if (currentRunId === runId && currentAuthorizationVersion === authorizationVersion) currentAuthorizationDismissed = true;
+  } catch (error) {
+    if (error?.status === 409) {
+      if (typeof refreshOutput === 'function') void refreshOutput();
+      return;
+    }
+    showNotice(error.message);
   }
 }
 
-$('#authorization-close').addEventListener('click', () => authorizationDialog.close());
+$('#authorization-reopen').addEventListener('click', () => {
+  authorizationManuallyOpened = true;
+  openDialog(authorizationDialog);
+});
+$('#authorization-close').addEventListener('click', () => { void dismissAuthorization(); });
+authorizationDialog.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  void dismissAuthorization();
+});
 
 authorizationLink.addEventListener('click', () => {
   authorizationState.textContent = '正在等待确认';
@@ -1967,15 +2019,16 @@ authorizationLink.addEventListener('click', () => {
 });
 
 authorizationCheckButton.addEventListener('click', () => {
-  // Acknowledgement dismisses this run's prompt; it is not cloud verification.
-  authorizationPromptedRunId = currentRunId;
-  authorizationDialog.close();
-  showNotice('已返回控制台。请在 ChatGPT、Claude 或 Desktop Commander 中确认设备在线；本机控制台不会代为确认云端授权。', false);
+  // Acknowledgement dismisses this challenge's prompt; it is not cloud verification.
+  void dismissAuthorization();
+  showNotice('已返回控制台。请在 ChatGPT、Claude、Gemini 或 Desktop Commander 中确认设备在线；本机控制台不会代为确认云端授权。', false);
 });
 
 document.querySelectorAll('dialog').forEach((dialog) => {
   dialog.addEventListener('click', (event) => {
-    if (event.target === dialog && !(dialog === workspaceCreateDialog && actionInProgress)) dialog.close('backdrop');
+    if (event.target !== dialog || (dialog === workspaceCreateDialog && actionInProgress)) return;
+    if (dialog === authorizationDialog) { void dismissAuthorization(); return; }
+    dialog.close('backdrop');
   });
 });
 
@@ -2039,8 +2092,6 @@ async function showSelectedRunLog({ runId = selectedRunId } = {}) {
     updateAuthorizationEntry();
     return;
   }
-  currentAuthorizationUrl = '';
-  updateAuthorizationEntry();
   try {
     const data = await api(`/api/logs?id=${encodeURIComponent(runId)}`);
     if (data.text) setLogOutput(data.text);

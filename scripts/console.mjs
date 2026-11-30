@@ -2,8 +2,8 @@
 import { isSupportedNode } from './node-version.mjs';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { createServer, request as httpRequest } from 'node:http';
-import { appendFile, readFile, lstat, mkdir, open, realpath, stat, chmod, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { readFile, lstat, mkdir, open, realpath, stat, chmod, rename, rm, writeFile } from 'node:fs/promises';
 import { constants, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
@@ -12,14 +12,10 @@ import { normalizeProxyUrl, proxyUrlForContainer, readSystemProxy } from './syst
 import { confirmApply, printHelp, printMapping, runTerminalCli } from './console-cli.mjs';
 import { consolePort, openConsoleUrl, readSmallJsonBody, safeTokenEqual, sanitizePublicValue, securityHeaders } from './console-http.mjs';
 import { cleanLogText, parseComposeJson, parseDockerStats, parseFixedDuOutput } from './docker-output.mjs';
-import {
-  isOwnedRunLog,
-  LOG_TRAILER_RESERVE_BYTES,
-  LOG_TRUNCATION_MARKER,
-  MAX_PERSISTED_RUN_BYTES,
-  MAX_PERSISTED_RUNS,
-} from './run-log-files.mjs';
-import { extractAuthorizationUrl } from './run-log-security.mjs';
+import { chooseDirectoryWithNativeDialog } from './native-picker.mjs';
+import { createRunLogStore } from './run-log-store.mjs';
+import { createControllerLock, stopThroughController } from './controller-lock.mjs';
+import { advanceAuthorizationState, expireAuthorizationState } from './run-log-security.mjs';
 import { isComposeVersionSupported, MINIMUM_COMPOSE_VERSION } from './compose-version.mjs';
 import { renderMountsCompose } from './mount-compose.mjs';
 import {
@@ -154,10 +150,17 @@ if (!savedWorkspaceProfiles) {
 }
 let WORKSPACE = EXPLICIT_WORKSPACE ? STARTUP_WORKSPACE : savedWorkspaceProfiles.activeWorkspace;
 let PROJECT = PROJECT_OVERRIDE || savedWorkspaceProfiles.deviceProject || DEFAULT_PROJECT;
-if (!savedWorkspaceProfiles.workspaces[WORKSPACE]) {
+const DELETED_EXPLICIT_WORKSPACE = Boolean(EXPLICIT_WORKSPACE && savedWorkspaceProfiles.deletedWorkspaces?.includes(WORKSPACE));
+if (DELETED_EXPLICIT_WORKSPACE && !(command === 'stop' && PROJECT_OVERRIDE)) {
+  console.error(`Workspace "${WORKSPACE}" has been deleted. Remove --workspace or choose another workspace.`);
+  process.exit(2);
+}
+if (!DELETED_EXPLICIT_WORKSPACE && !savedWorkspaceProfiles.workspaces[WORKSPACE]) {
   savedWorkspaceProfiles.workspaces[WORKSPACE] = projectWorkspaceProfile(WORKSPACE_ROOT, WORKSPACE);
 }
-const initialWorkspaceProfile = savedWorkspaceProfiles.workspaces[WORKSPACE];
+const initialWorkspaceProfile = savedWorkspaceProfiles.workspaces[WORKSPACE]
+  || savedWorkspaceProfiles.workspaces[savedWorkspaceProfiles.activeWorkspace]
+  || projectWorkspaceProfile(WORKSPACE_ROOT, DEFAULT_WORKSPACE);
 const INITIAL_SELECTION = await loadStartupWorkspace(initialWorkspaceProfile.directory);
 WORKSPACE = savedWorkspaceProfiles.workspaces[WORKSPACE] ? WORKSPACE : INITIAL_SELECTION.workspace;
 let WORKSPACE_DIR = INITIAL_SELECTION.directory;
@@ -176,11 +179,43 @@ const MAX_LOG_LINES = 350;
 const OUTPUT_TTL_MS = 3 * 60 * 1000;
 const RUN_LOG_DIRECTORY = applicationLogDirectory();
 const CONTROLLER_DIRECTORY = join(dirname(WORKSPACE_PROFILES_FILE), `controller-${createHash('sha256').update(`${ROOT}\0${PROJECT}`).digest('hex').slice(0, 20)}`);
-let pendingRunLogWrites = Promise.resolve();
 let sessionProxyMode;
 let sessionProxyConfig;
 let workspaceTransition = false;
 let activePickerChild = null;
+let latestJob = null;
+let activeJob = null;
+let jobPreparing = false;
+let shuttingDown = false;
+let cliStartupPending = false;
+let consoleServerActive = false;
+
+const {
+  prepareRunLog,
+  persistRunLogChunk,
+  appendCloseSummary,
+  listRunLogs,
+  readRunLog,
+} = createRunLogStore({
+  logDirectory: RUN_LOG_DIRECTORY,
+  getProject: () => PROJECT,
+  getWorkspace: () => WORKSPACE,
+  getWorkspaceLabel: () => WORKSPACE_PROFILE_LABEL,
+  getLatestJob: () => latestJob,
+  getActiveJob: () => activeJob,
+});
+
+const {
+  acquireController,
+  writeOwnerUrl,
+  releaseController: releaseControllerLock,
+  activeControllerUrl,
+} = createControllerLock(CONTROLLER_DIRECTORY);
+
+async function releaseController() {
+  consoleServerActive = false;
+  await releaseControllerLock();
+}
 const STATIC_FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
@@ -551,73 +586,9 @@ async function prepareDefaultReference(mounts) {
   }
 }
 
-function runPickerCommand(program, args) {
-  return new Promise((resolveResult) => {
-    let stdout = '';
-    let stderr = '';
-    let settled = false;
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolveResult(value);
-    };
-    const child = spawn(program, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    activePickerChild = child;
-    const timer = setTimeout(() => {
-      child.kill('SIGTERM');
-      finish({ code: 124, stdout, stderr });
-    }, 5 * 60 * 1000);
-    timer.unref();
-    child.stdout.on('data', (chunk) => { stdout = `${stdout}${chunk.toString('utf8')}`.slice(0, 16_384); });
-    child.stderr.on('data', (chunk) => { stderr = `${stderr}${chunk.toString('utf8')}`.slice(0, 16_384); });
-    child.once('error', (error) => {
-      if (activePickerChild === child) activePickerChild = null;
-      finish({ code: 127, stdout, stderr: '', spawnError: error.code });
-    });
-    child.once('close', (code) => {
-      if (activePickerChild === child) activePickerChild = null;
-      finish({ code: code ?? 1, stdout, stderr });
-    });
-  });
-}
-
-async function chooseDirectoryWithNativeDialog(language = 'en') {
-  const pickerTitle = language === 'zh' ? '选择要挂载到 Remote Device 的文件夹' : 'Choose a folder to mount in Remote Device';
-  let result;
-  if (process.platform === 'darwin') {
-    result = await runPickerCommand('osascript', [
-      '-e', `POSIX path of (choose folder with prompt "${pickerTitle}")`,
-    ]);
-  } else if (process.platform === 'win32') {
-    const script = `[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; Add-Type -AssemblyName System.Windows.Forms; $dialog = New-Object System.Windows.Forms.FolderBrowserDialog; $dialog.Description = "${pickerTitle}"; try { $result = $dialog.ShowDialog(); if ($result -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::WriteLine($dialog.SelectedPath) } } finally { $dialog.Dispose() }`;
-    result = await runPickerCommand('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-Command', script]);
-  } else if (process.platform === 'linux') {
-    result = await runPickerCommand('zenity', ['--file-selection', '--directory', `--title=${pickerTitle}`]);
-    if (result.spawnError === 'ENOENT') {
-      result = await runPickerCommand('kdialog', ['--getexistingdirectory', '.', '--title', pickerTitle]);
-      if (result.spawnError === 'ENOENT') {
-        throw new Error('Linux 桌面文件夹选择器不可用；安装 zenity 或 kdialog 后重试，或使用 CLI 固定工作区。');
-      }
-    }
-  } else {
-    throw new Error('当前操作系统没有受支持的系统文件夹选择器。');
-  }
-
-  if (result.spawnError) {
-    throw new Error(process.platform === 'darwin'
-      ? '无法打开 macOS 文件夹选择器。'
-      : process.platform === 'win32'
-        ? '无法打开 Windows 文件夹选择器。'
-        : '无法打开 Linux 文件夹选择器。');
-  }
-  if (result.code === 124) throw new Error('文件夹选择超时，请重新选择。');
-  if (result.code !== 0) {
-    if (result.code === 1 && (!result.stderr.trim() || /cancel|cancelled|user canceled/i.test(result.stderr))) return null;
-    throw new Error('系统文件夹选择器未能完成；请确认桌面会话可用后重试。');
-  }
-  const selected = result.stdout.replace(/[\r\n]+$/, '');
-  return selected || null;
+function updateActivePickerChild(next, previous) {
+  if (next) activePickerChild = next;
+  else if (activePickerChild === previous) activePickerChild = null;
 }
 
 function activateWorkspace(selection, readOnly = WORKSPACE_READ_ONLY) {
@@ -644,14 +615,23 @@ function activateWorkspace(selection, readOnly = WORKSPACE_READ_ONLY) {
 
 async function refreshExternalWorkspaceProfiles() {
   const diskProfiles = await readWorkspaceProfiles(WORKSPACE_PROFILES_FILE);
-  if (!diskProfiles || JSON.stringify(diskProfiles) === JSON.stringify(savedWorkspaceProfiles)) return false;
-  if (workspaceTransition || activeJob || activePickerChild) throw new Error('另一控制进程已修改工作区；请先完成当前设备操作或文件夹选择，再重试。');
+  // The in-memory profiles may also contain an unsaved, explicitly selected
+  // workspace. Compare against the last disk revision, not that augmented copy;
+  // it remains merged in savedWorkspaceProfiles until saved or externally deleted
+  // (and is persisted if another profile mutation is saved from this session).
+  if (!diskProfiles || JSON.stringify(diskProfiles) === persistedProfileRevision) return false;
   const workspace = EXPLICIT_WORKSPACE || diskProfiles.activeWorkspace;
-  const profile = diskProfiles.workspaces[workspace];
-  if (!profile) throw new Error('当前指定的工作区已被另一控制进程删除；请重新启动控制台。');
+  const previousDiskProfiles = persistedProfileRevision ? JSON.parse(persistedProfileRevision) : null;
+  const unsavedSelection = EXPLICIT_WORKSPACE && !previousDiskProfiles?.workspaces[workspace]
+    && !diskProfiles.deletedWorkspaces.includes(workspace);
+  const profile = diskProfiles.workspaces[workspace] || (unsavedSelection && savedWorkspaceProfiles.workspaces[workspace]);
+  if (!profile) throw new Error('当前工作区已被另一控制进程删除。下次启动设备前，请用现有工作区重新打开控制台。');
+  if (workspaceTransition || activeJob || activePickerChild) throw new Error('另一控制进程已修改工作区；请先完成当前设备操作或文件夹选择，再重试。');
   const selection = await identifyWorkspaceDirectory(WORKSPACE_ROOT, profile.directory, { allowMissing: true, allowInaccessible: true });
-  savedWorkspaceProfiles = diskProfiles;
   persistedProfileRevision = JSON.stringify(diskProfiles);
+  savedWorkspaceProfiles = diskProfiles.workspaces[workspace]
+    ? diskProfiles
+    : { ...diskProfiles, workspaces: { ...diskProfiles.workspaces, [workspace]: profile } };
   activateWorkspace({ ...selection, workspace, label: profile.label }, profile.readOnly);
   EXTRA_MOUNTS = profile.mounts.map((mount) => ({ ...mount }));
   DRAFT_EXTRA_MOUNTS = EXTRA_MOUNTS.map((mount) => ({ ...mount }));
@@ -705,7 +685,10 @@ async function pickWorkspaceDirectory(language = 'en', purpose = 'mount', worksp
   if (activePickerChild) throw new Error('系统文件夹选择窗口已打开；请先完成或取消当前选择。');
   if (purpose === 'workspace-edit-mount' && !isWorkspaceName(workspace)) throw new Error('请选择有效的工作区。');
   if (purpose === 'mount' && DRAFT_EXTRA_MOUNTS.length >= 8) throw new Error('一个工作区最多可配置 8 个额外挂载文件夹。');
-  const selectedDirectory = await chooseDirectoryWithNativeDialog(language);
+  const selectedDirectory = await chooseDirectoryWithNativeDialog(language, {
+    cwd: ROOT,
+    onActiveChildChange: updateActivePickerChild,
+  });
   if (!selectedDirectory) return { cancelled: true };
   if (selectedDirectory.length > 4096 || /[\x00-\x1f\x7f]/.test(selectedDirectory)) {
     throw new Error('所选文件夹路径格式不受支持；请选择不包含控制字符的文件夹。');
@@ -1611,128 +1594,10 @@ async function runDiagnostics() {
   return { checkedAt: new Date().toISOString(), checks };
 }
 
-function safeWorkspaceLogSlug() {
-  const slug = String(WORKSPACE_PROFILE_LABEL || WORKSPACE)
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 32);
-  return slug || WORKSPACE;
-}
-
-async function prepareRunLog(job) {
-  if (job.kind !== 'start') return;
-  await pendingRunLogWrites.catch(() => {});
-  await mkdir(RUN_LOG_DIRECTORY, { recursive: true, mode: 0o700 });
-  const directory = await lstat(RUN_LOG_DIRECTORY);
-  if (!directory.isDirectory() || directory.isSymbolicLink()) throw new Error('本机日志位置必须是普通目录。');
-  await chmod(RUN_LOG_DIRECTORY, 0o700);
-  const stamp = job.startedAt.replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-  const filename = `remote-device-${safeWorkspaceLogSlug()}-${stamp}-${job.id}.log`;
-  const path = join(RUN_LOG_DIRECTORY, filename);
-  const header = [
-    'Desktop Commander Sandbox · 本次设备运行',
-    `工作区：${safeWorkspaceLogSlug()}`,
-    `开始时间：${job.startedAt}`,
-    `本机项目：${PROJECT}`,
-    '此文件保存本次容器 stdout/stderr 原始输出；内容可能包含授权信息、工具参数和结果。',
-    '',
-  ].join('\n');
-  await writeFile(path, header, { flag: 'wx', mode: 0o600 });
-  job.logPath = path;
-  job.logFilename = filename;
-  job.logBytes = Buffer.byteLength(header, 'utf8');
-  job.persistChain = Promise.resolve();
-
-  const names = await readdir(RUN_LOG_DIRECTORY, { withFileTypes: true });
-  const logs = [];
-  for (const entry of names) {
-    if (!entry.isFile() || !/^remote-device-[a-z0-9_-]+-\d{8}T\d{6}Z-[a-f0-9]{16}\.log$/.test(entry.name)) continue;
-    const candidatePath = join(RUN_LOG_DIRECTORY, entry.name);
-    const details = await lstat(candidatePath);
-    if (!details.isFile() || details.isSymbolicLink()) continue;
-    if (!await isOwnedRunLog(candidatePath)) continue;
-    logs.push({ path: candidatePath, startedAt: details.birthtimeMs || details.mtimeMs });
-  }
-  logs.sort((left, right) => right.startedAt - left.startedAt);
-  for (const obsolete of logs.slice(MAX_PERSISTED_RUNS)) await rm(obsolete.path, { force: true, recursive: false });
-}
-
-function enqueueRunLogBytes(job, bytes) {
-  if (!bytes.length) return;
-  job.logBytes += bytes.length;
-  job.persistChain = job.persistChain.then(() => appendFile(job.logPath, bytes, { mode: 0o600 })).catch(() => {
-    job.logError = '本次运行日志无法继续保存。';
-  });
-  pendingRunLogWrites = job.persistChain;
-}
-
-function persistRunLogChunk(job, value) {
-  if (!job.logPath || job.logTruncated) return;
-  const bytes = Buffer.isBuffer(value) ? value : Buffer.from(String(value), 'utf8');
-  if (!bytes.length) return;
-  const writableBytes = Math.max(0, MAX_PERSISTED_RUN_BYTES - LOG_TRAILER_RESERVE_BYTES - job.logBytes);
-  if (bytes.length <= writableBytes) {
-    enqueueRunLogBytes(job, bytes);
-    return;
-  }
-  enqueueRunLogBytes(job, bytes.subarray(0, writableBytes));
-  job.logTruncated = true;
-  enqueueRunLogBytes(job, LOG_TRUNCATION_MARKER);
-}
-
-async function listRunLogs() {
-  if (latestJob?.persistChain) await latestJob.persistChain.catch(() => {});
-  const names = await readdir(RUN_LOG_DIRECTORY, { withFileTypes: true }).catch((error) => {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  });
-  const records = [];
-  for (const entry of names) {
-    const match = entry.name.match(/^remote-device-([a-z0-9_-]+)-(\d{8}T\d{6}Z)-([a-f0-9]{16})\.log$/);
-    if (!match || !entry.isFile()) continue;
-    const path = join(RUN_LOG_DIRECTORY, entry.name);
-    const details = await lstat(path);
-    if (!details.isFile() || details.isSymbolicLink()) continue;
-    if (!await isOwnedRunLog(path)) continue;
-    const runId = match[3];
-    records.push({
-      id: runId,
-      workspace: match[1],
-      startedAt: details.birthtime.toISOString(),
-      sizeBytes: details.size,
-      active: Boolean(latestJob?.id === runId && latestJob.kind === 'start' && activeJob === latestJob),
-      current: Boolean(latestJob?.id === runId && latestJob.kind === 'start'),
-      filename: entry.name,
-    });
-  }
-  records.sort((left, right) => right.startedAt.localeCompare(left.startedAt));
-  return records.slice(0, MAX_PERSISTED_RUNS);
-}
-
-async function readRunLog(runId) {
-  if (typeof runId !== 'string' || !/^[a-f0-9]{16}$/.test(runId)) throw new Error('运行记录编号无效。');
-  const record = (await listRunLogs()).find((entry) => entry.id === runId);
-  if (!record) throw new Error('找不到这次运行的日志；它可能已被清理。');
-  const path = join(RUN_LOG_DIRECTORY, record.filename);
-  const details = await lstat(path);
-  if (!details.isFile() || details.isSymbolicLink() || details.size > MAX_PERSISTED_RUN_BYTES) {
-    throw new Error('日志文件状态无效或超过允许大小。');
-  }
-  return { run: record, text: await readFile(path, 'utf8') };
-}
-
-let latestJob = null;
-let activeJob = null;
-let jobPreparing = false;
-let shuttingDown = false;
-let cliStartupPending = false;
-
 function pushLiveLogLine(job, value) {
   if (!value) return;
   const line = String(value);
-  job.authorizationUrl = extractAuthorizationUrl(line) || job.authorizationUrl || null;
+  advanceAuthorizationState(job, line);
   const entry = { sequence: ++job.sequence, text: line };
   job.lines.push(entry);
   job.bytes += Buffer.byteLength(line, 'utf8');
@@ -1810,6 +1675,10 @@ async function spawnJob(kind, args, { allowWorkspaceTransition = false, echoOutp
       child: null,
       closeTimer: null,
       authorizationUrl: null,
+      authorizationExpiresAt: null,
+      authorizationVersion: 0,
+      authorizationDismissed: false,
+      awaitingAuthorizationUrl: false,
       logPath: null,
       logFilename: null,
       logBytes: 0,
@@ -1836,17 +1705,13 @@ async function spawnJob(kind, args, { allowWorkspaceTransition = false, echoOutp
     addLogLine(job, `无法启动 Docker Compose：${error.message}`);
   });
   child.once('close', (code, signal) => {
+    // A stopped device cannot finish a pending device authorization.
+    job.authorizationUrl = null;
+    job.authorizationExpiresAt = null;
+    job.awaitingAuthorizationUrl = false;
     job.exitCode = code ?? (signal ? 128 : 1);
     job.finishedAt = new Date().toISOString();
-    if (job.logPath) {
-      const summary = `\n结束时间：${job.finishedAt}\n退出码：${job.exitCode}\n`;
-      const summaryBytes = Buffer.from(summary, 'utf8');
-      if (job.logTruncated && job.logBytes + summaryBytes.length <= MAX_PERSISTED_RUN_BYTES) {
-        enqueueRunLogBytes(job, summaryBytes);
-      } else {
-        persistRunLogChunk(job, summaryBytes);
-      }
-    }
+    if (job.logPath) appendCloseSummary(job);
     if (job.exitCode !== 0 && job.phase !== 'stopping') job.phase = 'failed';
     else job.phase = 'finished';
     if (activeJob === job) activeJob = null;
@@ -1866,6 +1731,7 @@ async function spawnJob(kind, args, { allowWorkspaceTransition = false, echoOutp
 
 function publicJob(job) {
   if (!job) return null;
+  expireAuthorizationState(job);
   return {
     id: job.id,
     kind: job.kind,
@@ -1878,6 +1744,8 @@ function publicJob(job) {
     sequence: job.sequence,
     outputCleared: job.outputCleared || job.phase === 'output-cleared',
     authorizationUrl: job.authorizationUrl || null,
+    authorizationVersion: job.authorizationVersion || 0,
+    authorizationDismissed: Boolean(job.authorizationDismissed),
     logFilename: job.logFilename || null,
     logError: job.logError || null,
   };
@@ -1923,81 +1791,6 @@ function json(res, status, value, options = {}) {
     'Cross-Origin-Resource-Policy': 'same-origin',
   });
   res.end(body);
-}
-
-let ownsControllerDirectory = false;
-let consoleServerActive = false;
-async function acquireController() {
-  await mkdir(dirname(CONTROLLER_DIRECTORY), { recursive: true, mode: 0o700 });
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    try {
-      await mkdir(CONTROLLER_DIRECTORY, { mode: 0o700 });
-      ownsControllerDirectory = true;
-      await writeFile(join(CONTROLLER_DIRECTORY, 'owner.json'), JSON.stringify({ pid: process.pid }), { flag: 'wx', mode: 0o600 });
-      return null;
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-    }
-    let owner;
-    try { owner = JSON.parse(await readFile(join(CONTROLLER_DIRECTORY, 'owner.json'), 'utf8')); } catch {}
-    if (Number.isSafeInteger(owner?.pid) && owner.pid > 0) {
-      try {
-        process.kill(owner.pid, 0);
-        if (typeof owner.url === 'string' && /^http:\/\/127\.0\.0\.1:\d+\/#session=[A-Za-z0-9_-]+$/.test(owner.url)) return owner.url;
-      } catch (error) {
-        if (error.code !== 'ESRCH') throw error;
-        const stale = `${CONTROLLER_DIRECTORY}.stale-${process.pid}-${randomBytes(4).toString('hex')}`;
-        try { await rename(CONTROLLER_DIRECTORY, stale); await rm(stale, { recursive: true, force: true }); } catch (moveError) { if (moveError.code !== 'ENOENT') throw moveError; }
-      }
-    } else {
-      const details = await lstat(CONTROLLER_DIRECTORY).catch(() => null);
-      if (details && Date.now() - details.mtimeMs > 1500) {
-        const stale = `${CONTROLLER_DIRECTORY}.stale-${process.pid}-${randomBytes(4).toString('hex')}`;
-        try { await rename(CONTROLLER_DIRECTORY, stale); await rm(stale, { recursive: true, force: true }); } catch (moveError) { if (moveError.code !== 'ENOENT') throw moveError; }
-      }
-    }
-    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
-  }
-  throw new Error('Another controller is starting or its ownership cannot be verified. Retry shortly.');
-}
-
-async function releaseController() {
-  if (!ownsControllerDirectory) return;
-  ownsControllerDirectory = false;
-  consoleServerActive = false;
-  await rm(CONTROLLER_DIRECTORY, { recursive: true, force: true });
-}
-
-async function activeControllerUrl() {
-  let owner;
-  try { owner = JSON.parse(await readFile(join(CONTROLLER_DIRECTORY, 'owner.json'), 'utf8')); } catch { return null; }
-  if (!Number.isSafeInteger(owner.pid) || owner.pid <= 0
-    || typeof owner.url !== 'string'
-    || !/^http:\/\/127\.0\.0\.1:\d+\/#session=[A-Za-z0-9_-]+$/.test(owner.url)) return null;
-  try { process.kill(owner.pid, 0); } catch { return null; }
-  return owner.url;
-}
-
-async function stopThroughController(url) {
-  const target = new URL(url);
-  const token = target.hash.slice('#session='.length);
-  const origin = target.origin;
-  const body = '{}';
-  const response = await new Promise((resolveResponse, rejectResponse) => {
-    const req = httpRequest(`${origin}/api/stop`, {
-      method: 'POST', timeout: 30_000,
-      headers: { Host: target.host, Origin: origin, Authorization: `Bearer ${token}`, 'X-Console-Request': 'desktop-commander-sandbox', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
-    }, (res) => {
-      let output = '';
-      res.on('data', (chunk) => { output += chunk.toString('utf8'); });
-      res.once('end', () => resolveResponse({ status: res.statusCode, output }));
-    });
-    req.once('error', rejectResponse);
-    req.once('timeout', () => req.destroy(new Error('The running controller did not answer the stop request.')));
-    req.end(body);
-  });
-  if (response.status !== 202) throw new Error(`The running controller did not stop the device (${response.status}).`);
-  console.log('The running controller is stopping the device.');
 }
 
 async function startDashboard({ openBrowser = true } = {}) {
@@ -2066,21 +1859,57 @@ async function startDashboard({ openBrowser = true } = {}) {
         return;
       }
 
-      try {
-        const changedExternally = await refreshExternalWorkspaceProfiles();
-        if (changedExternally && req.method !== 'GET') {
-          json(res, 409, { error: '工作区已被另一控制进程修改，当前草稿已重置。请检查最新清单后重试。' });
+      // An explicitly selected Compose project can still be inspected and
+      // stopped if its workspace profile has changed or been removed.
+      const fixedProjectStop = WORKSPACE_SELECTION_LOCKED && req.method === 'POST' && url.pathname === '/api/stop';
+      const fixedProjectStatus = WORKSPACE_SELECTION_LOCKED && req.method === 'GET' && url.pathname === '/api/status';
+      let workspaceError = '';
+      if (!fixedProjectStop) {
+        try {
+          const changedExternally = await refreshExternalWorkspaceProfiles();
+          if (changedExternally && req.method !== 'GET') {
+            json(res, 409, { error: '工作区已被另一控制进程修改，当前草稿已重置。请检查最新清单后重试。' });
+            return;
+          }
+        } catch (error) {
+          if (!fixedProjectStatus) {
+            json(res, 503, { error: error.message });
+            return;
+          }
+          workspaceError = error.message;
+        }
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/authorization-dismiss') {
+        if (origin !== `http://${expectedHost}` || url.search) {
+          json(res, 403, { error: '操作请求必须来自本机控制台页面。' });
           return;
         }
-      } catch (error) {
-        json(res, 503, { error: error.message });
+        try {
+          const body = await readSmallJsonBody(req);
+          if (Object.keys(body).sort().join(',') !== 'authorizationVersion,runId'
+            || typeof body.runId !== 'string' || !/^[a-f0-9]{16}$/.test(body.runId)
+            || !Number.isSafeInteger(body.authorizationVersion) || body.authorizationVersion < 1) {
+            throw new Error('授权提示只接受当前运行和提示编号。');
+          }
+          if (latestJob) expireAuthorizationState(latestJob);
+          if (!latestJob || latestJob.id !== body.runId || !latestJob.authorizationUrl
+            || latestJob.authorizationVersion !== body.authorizationVersion) {
+            json(res, 409, { error: '授权提示已变化，请刷新当前状态。' });
+            return;
+          }
+          latestJob.authorizationDismissed = true;
+          json(res, 200, { dismissed: true });
+        } catch (error) {
+          json(res, 400, { error: error.message });
+        }
         return;
       }
 
       if (req.method === 'GET' && url.pathname === '/api/status') {
         try {
           const status = await readProjectStatus();
-          json(res, 200, { status, job: publicJob(latestJob), workspaceRevision });
+          json(res, 200, { status, job: publicJob(latestJob), workspaceRevision, ...(workspaceError ? { workspaceError } : {}) });
         } catch (error) {
           json(res, 503, { error: `Docker 状态读取失败：${error.message}`, job: publicJob(latestJob) });
         }
@@ -2329,6 +2158,7 @@ async function startDashboard({ openBrowser = true } = {}) {
         }
         try {
           const action = url.pathname.slice('/api/'.length);
+          if (action === 'stop' && url.search) throw new Error('此操作不接受额外参数。');
           const body = await readSmallJsonBody(req, action === 'proxy' ? 2048 : 128);
           if (action === 'proxy') {
             if (Object.keys(body).some((key) => !['mode', 'proxyUrl'].includes(key))) {
@@ -2422,7 +2252,7 @@ async function startDashboard({ openBrowser = true } = {}) {
   consoleServerActive = true;
 
   const url = `http://127.0.0.1:${port}/#session=${token}`;
-  await writeFile(join(CONTROLLER_DIRECTORY, 'owner.json'), JSON.stringify({ pid: process.pid, url }), { mode: 0o600 });
+  await writeOwnerUrl(url);
   console.log(`Desktop Commander Sandbox console: ${url}`);
   console.log(`Project: ${PROJECT} · Press Ctrl+C to close the console`);
   if (openBrowser) openConsoleUrl(`http://127.0.0.1:${port}/`);

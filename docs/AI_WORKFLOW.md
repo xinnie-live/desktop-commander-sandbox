@@ -2,7 +2,7 @@
 
 [English](AI_WORKFLOW.md) | [简体中文](AI_WORKFLOW.zh-CN.md)
 
-How to let a web AI (ChatGPT, Claude) analyze files, edit code, install dependencies and run tests inside the sandbox. For setup and pairing, see the [user guide](USAGE.md).
+How to let a web AI (ChatGPT, Claude, or Gemini) analyze files, edit code, install dependencies and run tests inside the sandbox. For setup and pairing, see the [user guide](USAGE.md).
 
 ## Know which environment you are in
 

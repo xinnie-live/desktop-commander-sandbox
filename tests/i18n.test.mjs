@@ -56,8 +56,8 @@ test('translates static and dynamic UI strings while preserving surrounding whit
     'Workspace saved. The active workspace and running device were not changed. Select it from the list when you are ready.',
   );
   assert.equal(
-    translateText('启动会尝试恢复已保存的设备会话；停止会关闭本机容器并断开远程工具，但会保留本机状态和云端授权。云端在线状态请在 ChatGPT、Claude 或 Desktop Commander 中确认。', 'en'),
-    'Start tries to restore the saved device session. Stop closes the local container and disconnects remote tools while preserving local state and cloud authorization. Check ChatGPT, Claude, or Desktop Commander for cloud status.',
+    translateText('启动会尝试恢复已保存的设备会话；停止会关闭本机容器并断开远程工具，但会保留本机状态和云端授权。云端在线状态请在 ChatGPT、Claude、Gemini 或 Desktop Commander 中确认。', 'en'),
+    'Start tries to restore the saved device session. Stop closes the local container and disconnects remote tools while preserving local state and cloud authorization. Check ChatGPT, Claude, Gemini, or Desktop Commander for cloud status.',
   );
   assert.equal(
     translateText('工作区已保存，当前工作区和正在运行的设备均未切换。可稍后从工作区列表中选择它。', 'en'),
@@ -100,8 +100,8 @@ test('translates static and dynamic UI strings while preserving surrounding whit
   );
   assert.equal(translateText('/Users/example/你好 · 2 个文件夹 · 当前', 'en'), '/Users/example/你好 · 2 folders · current');
   assert.equal(
-    translateText('检查时间：10/27/2026。未登录、未配对、未加入设备频道；请在 ChatGPT 或 Claude 中确认设备是否在线。', 'en'),
-    'Checked: 10/27/2026. This check does not sign in, pair, or join a device channel. Confirm device status in ChatGPT or Claude.',
+    translateText('检查时间：10/27/2026。未登录、未配对、未加入设备频道；请在 ChatGPT、Claude 或 Gemini 中确认设备是否在线。', 'en'),
+    'Checked: 10/27/2026. This check does not sign in, pair, or join a device channel. Confirm device status in ChatGPT, Claude, or Gemini.',
   );
   assert.equal(translateText('设备状态', 'zh'), '设备状态');
 });
@@ -137,4 +137,58 @@ test('workspace dropdown folder counts translate every current, pending and miss
       }
     }
   }
+});
+
+test('static Chinese copy in web/index.html has English translations', async () => {
+  const html = await readFile(resolve(ROOT, 'web/index.html'), 'utf8');
+  const body = html.slice(html.indexOf('<body'), html.lastIndexOf('</body>'));
+  const stripped = body
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
+  const voidTags = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr', 'path', 'circle']);
+  const watchedAttributes = new Set(['aria-label', 'aria-description', 'title', 'placeholder', 'alt']);
+  const stack = [];
+  const tokenPattern = /<(\/?)([a-zA-Z0-9-]+)([^>]*)>|([^<]+)/g;
+  const untranslated = [];
+
+  for (const match of stripped.matchAll(tokenPattern)) {
+    const [, closing, rawTag, attrs = '', text] = match;
+    if (text !== undefined) {
+      const parentIgnored = stack.some((entry) => entry.ignored);
+      if (!parentIgnored && /\p{Script=Han}/u.test(text)) {
+        const translated = translateText(text, 'en');
+        if (translated.includes('Switch the interface language to 中文') || /\p{Script=Han}/u.test(translated)) {
+          untranslated.push(`text:${text.trim()} -> ${translated.trim()}`);
+        }
+      }
+      continue;
+    }
+    const tag = rawTag.toLowerCase();
+    if (closing) {
+      for (let i = stack.length - 1; i >= 0; i -= 1) {
+        if (stack[i].tag === tag) {
+          stack.splice(i);
+          break;
+        }
+      }
+      continue;
+    }
+    const selfClosing = attrs.trim().endsWith('/') || voidTags.has(tag);
+    const hasIgnoreAttr = /\bdata-i18n-ignore\b/i.test(attrs);
+    const ignored = hasIgnoreAttr || tag === 'pre' || tag === 'script' || tag === 'style';
+    if (!hasIgnoreAttr) {
+      for (const attrMatch of attrs.matchAll(/\b([a-zA-Z0-9-]+)\s*=\s*"([^"]*)"/g)) {
+        const attrName = attrMatch[1].toLowerCase();
+        const attrValue = attrMatch[2];
+        if (!watchedAttributes.has(attrName) || !/\p{Script=Han}/u.test(attrValue)) continue;
+        const translated = translateText(attrValue, 'en');
+        if (translated.includes('Switch the interface language to 中文') || /\p{Script=Han}/u.test(translated)) {
+          untranslated.push(`${tag}[${attrName}]:${attrValue} -> ${translated}`);
+        }
+      }
+    }
+    if (!selfClosing) stack.push({ tag, ignored });
+  }
+
+  assert.deepEqual(untranslated, []);
 });

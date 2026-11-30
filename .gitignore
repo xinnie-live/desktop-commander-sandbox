@@ -10,6 +10,9 @@ credentials/
 # Private handoff, acceptance evidence, and release working materials
 /HANDOFF*.md
 /launch-kit/
+/docs/design/
+/docs/assets/README.md
+/docs/assets/acceptance-summary-*.png
 
 # Node
 node_modules/

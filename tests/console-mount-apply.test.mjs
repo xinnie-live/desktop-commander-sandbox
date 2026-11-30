@@ -16,7 +16,7 @@ const FILES = [
   'package.json',
   'compose.yaml',
   'scripts/node-version.mjs', 'scripts/console.mjs',
-  'scripts/console-cli.mjs', 'scripts/console-http.mjs', 'scripts/docker-output.mjs', 'scripts/run-log-files.mjs',
+  'scripts/console-cli.mjs', 'scripts/console-http.mjs', 'scripts/controller-lock.mjs', 'scripts/docker-output.mjs', 'scripts/native-picker.mjs', 'scripts/run-log-files.mjs', 'scripts/run-log-store.mjs',
   'scripts/compose-version.mjs',
   'scripts/mount-compose.mjs',
   'scripts/public-data.mjs',
@@ -212,7 +212,7 @@ esac
 
     const transientOutput = await request(port, '/api/output', auth);
     const transientJob = JSON.parse(transientOutput.body).job;
-    assert.equal(transientJob.authorizationUrl, 'https://mcp.desktopcommander.app/device/verify?user_code=AB12-CDEF');
+    assert.equal(transientJob.authorizationUrl, null, 'a finished device run must not retain a live authorization prompt');
     const runLogs = await request(port, '/api/logs', auth);
     const runHistory = JSON.parse(runLogs.body).runs;
     assert.equal(runHistory.length, 1);

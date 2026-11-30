@@ -1,8 +1,9 @@
 # Desktop Commander Sandbox
 
-**Let ChatGPT or Claude on the web work with your local files, organize documents, and run scripts — in a Docker sandbox with per-folder permissions for the host files you share.**
+**Let ChatGPT, Claude, or Gemini on the web work with your local files, organize documents, and run scripts — running the Desktop Commander Remote MCP device inside a Docker sandbox with per-folder permissions.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/xinnie-live/desktop-commander-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/xinnie-live/desktop-commander-sandbox/actions/workflows/ci.yml)
 ![Node.js 22.12.0+](https://img.shields.io/badge/node-22.12.0%2B-339933)
 ![Docker](https://img.shields.io/badge/docker-compose%202.24.1%2B-2496ED)
 
@@ -12,15 +13,15 @@
 
 A 13-second, 4K (3840 × 2160) walkthrough composed of current UI captures. Open the GIF to view it at full resolution. The final panel summarizes recorded acceptance results; it is not a live recording. Full-resolution stills: [Console](docs/assets/overview-en.png) · [Prepare image](docs/assets/prepare-en.png) · [Folder access](docs/assets/workspace-en.png).
 
-[Desktop Commander Remote](https://mcp.desktopcommander.app/) lets ChatGPT and Claude run terminal commands and edit files on your machine. By default that machine is *your whole computer*. Desktop Commander Sandbox runs it in a locked-down Linux container instead, and gives you a local console to decide exactly which host folders to share — each one **read-only** or **read/write**.
+[Desktop Commander Remote](https://mcp.desktopcommander.app/) relays MCP (Model Context Protocol) tool calls from ChatGPT, Claude, and Gemini to a local Desktop Commander device on your machine. By default that device sees *your whole computer*. Desktop Commander Sandbox runs the Remote Device and its local MCP tools inside a locked-down Linux container (Docker Desktop, OrbStack, or Docker Engine) instead, and gives you a local console to decide exactly which host folders to share — each one **read-only** or **read/write**.
 
-> Independent community project; not affiliated with or endorsed by Desktop Commander. You need a ChatGPT or Claude account with Desktop Commander Remote connected.
+> Independent community project; not affiliated with or endorsed by Desktop Commander. You need an eligible ChatGPT, Claude, or Gemini account with Desktop Commander Remote connected.
 
 ## Quick start
 
 Requirements: **Docker** with **Compose 2.24.1+**, and **Node.js 22.12.0+** (the host console has no npm dependencies).
 
-Download and extract the project ZIP from [Releases](https://github.com/xinnie-live/desktop-commander-sandbox/releases). Double-click `start.command` on macOS or `start.cmd` on Windows, or run `sh start.sh` on Linux. The launcher checks prerequisites and opens the console. Before the first release, use the same scripts in the source directory.
+Download and extract the project ZIP from [Releases](https://github.com/xinnie-live/desktop-commander-sandbox/releases). Double-click `start.command` on macOS or `start.cmd` on Windows, or run `sh start.sh` on Linux. The launcher checks prerequisites and opens the console.
 
 For command-line use or source builds, clone the repository and open the console.
 
@@ -35,7 +36,7 @@ In the console:
 1. **Prepare image.** Select **Prepare image** and choose one method. Fetch the current release image containing Desktop Commander `0.3.3`. For development versions or local builds, select **Build from source**.
 2. **Use the default workspace.** The first build or start prepares a writable `work/` folder and a read-only `reference/` folder. Create a workspace when you want to select your own folders.
 3. **Start device.** On first start, open the official authorization page, check the device code, and approve it yourself. Never paste the code into a chat.
-4. **Connect your AI client.** Enable the [Desktop Commander app in ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_6a057d268ebc81919918d37eec718425) or enter `https://mcp.desktopcommander.app/mcp` in a Claude connector. Confirm the device is online on the official device page, then try: *"Read /mnt/remote-device/reference/input.txt and write the line count to /workspace/report.json."*
+4. **Connect your AI client.** Enable the [Desktop Commander app in ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_6a057d268ebc81919918d37eec718425), enter `https://mcp.desktopcommander.app/mcp` in a Claude connector, or [add it as a custom connector in Gemini](docs/USAGE.md#connect-gemini). Confirm the device is online on the official device page, then try: *"Read /mnt/remote-device/reference/input.txt and write the line count to /workspace/report.json."*
 
 On a fresh setup, `default` mounts `sandbox-workspace/default/work/` read/write at `/workspace` and its sibling `reference/` read-only at `/mnt/remote-device/reference`. Find the result on the host at `work/report.json`.
 
@@ -65,7 +66,7 @@ Typical uses:
 
 ```mermaid
 flowchart LR
-  Client[ChatGPT / Claude] <--> Relay[Desktop Commander Remote]
+  Client[ChatGPT / Claude / Gemini] <--> Relay[Desktop Commander Remote]
   Relay <--> Device[Remote Device in a Linux container]
   Device <--> Files[Folders you selected, RO / RW]
   Console[Local console on 127.0.0.1] -->|fixed Compose operations| Device
@@ -101,6 +102,8 @@ Linux evidence (2026-11-15, external retest): Debian 13 x86_64 host tests passed
 
 The Linux browser check confirmed Docker-unavailable guidance and disabled controls. Native folder selection (missing zenity/kdialog), a complete UI-to-container flow in the same environment, real cloud pairing and upgrade reconnection remain unverified. These results do not cover every distribution, rootless Docker, SELinux, or Linux arm64. Windows and macOS Docker Desktop remain unverified; image architectures are build targets, not blanket acceptance claims.
 
+Gemini custom connector: one macOS + OrbStack trial completed a synthetic file write and read with the result returned in Gemini. In a separate default-instance check, device logs recorded successful synthetic write and read calls, but Gemini reported a connection failure and a later response remained pending. Default-instance end-to-end completion and reliability are not established by that check.
+
 Tried another setup? Please [open an issue](https://github.com/xinnie-live/desktop-commander-sandbox/issues) with the results, success or failure.
 
 ## Documentation
@@ -114,7 +117,7 @@ Tried another setup? Please [open an issue](https://github.com/xinnie-live/deskt
 
 ## FAQ
 
-**Does my code stay on my machine?** Files stay on disk locally, but whatever the AI reads or runs is sent to the model provider (OpenAI or Anthropic) and the Desktop Commander relay. The sandbox limits *what* can be read; it does not make the AI local.
+**Does my code stay on my machine?** Files stay on disk locally, but whatever the AI reads or runs is sent to the model provider (OpenAI, Anthropic, or Google) and the Desktop Commander relay. The sandbox limits *what* can be read; it does not make the AI local.
 
 **Do I need to `npm install`?** No. The console uses only Node.js built-ins. Desktop Commander is installed inside the image during `build`.
 
