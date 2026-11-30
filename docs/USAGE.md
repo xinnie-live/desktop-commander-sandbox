@@ -48,7 +48,7 @@ Replace the example with a dedicated existing folder that meets the Linux group-
 
 If Docker is still missing, run `docker --version`, `docker compose version`, and `docker info` in a new PowerShell window. If the first fails, check installation and PATH. If only the third fails, check the Docker Desktop engine. Do not change project configuration or install a separate Linux system to resolve these symptoms.
 
-The complete Windows workflow has not yet been verified on a real Windows host. A successful image build or running container does not establish cloud connectivity.
+The end-to-end Windows flow has not yet been tested on a Windows host; if you try it, please share your results in an issue.
 
 ## Installation with a local agent
 
@@ -89,7 +89,7 @@ The UI follows your browser language (Chinese or English); use the header button
 2. Select **Start device**.
 3. If pairing is needed, open **View logs** → **Open authorization page**. Check the device code on the official page and approve it yourself, then return and select **I have authorized the device — return to console**.
 
-The console never approves a device for you. "Running" means only that the local container is running; the console cannot see whether the device is authorized or online. Confirm that in ChatGPT, Claude, Gemini, or on the Desktop Commander device page. With a valid saved device state, later starts usually reconnect without approval.
+The console never approves a device for you, and "Running" reflects the local container only. Check ChatGPT, Claude, Gemini, or the Desktop Commander device page to confirm online status. Once device state is saved, later starts usually reconnect automatically.
 
 **Stop device** stops the container and disconnects the remote tools. It keeps the device state, the tool home volume, and the cloud authorization, so the next start reconnects. Stopping does not revoke the authorization on the service side.
 
@@ -97,7 +97,7 @@ The dashboard shows CPU, memory, network and block I/O, and process count from `
 
 ## Connect Gemini
 
-Gemini can use Desktop Commander Remote through a custom connector when the feature is available for your account. Start the sandbox device using this project's console, complete any device pairing yourself as described above, and check that the intended device is online on the [Desktop Commander device page](https://mcp.desktopcommander.app/). The console's local “running” status alone does not establish cloud authorization or availability. Keep the device running while using the connector.
+Gemini can use Desktop Commander Remote through a custom connector when the feature is available for your account. Start the sandbox device in the console, complete first-time pairing if prompted, and confirm the device appears online on the [Desktop Commander device page](https://mcp.desktopcommander.app/). Keep the device running while using the connector.
 
 1. In Gemini on the web, open **Customize** → **Connectors** → **+ Custom**. Enter `https://mcp.desktopcommander.app/mcp` as the MCP server URL and leave the optional Client ID and Client secret empty.
 2. Review Gemini's explanation of the custom app's access and data sharing. If you agree, continue through the Google account-linking prompts, sign in to the **same Desktop Commander account** used for your sandbox device, and allow Gemini to connect. Follow the prompts back to Gemini and select **Connect** to save the connector. Google's linking session can expire after a few minutes; if it expires, start the custom connector flow again.
@@ -105,7 +105,7 @@ Gemini can use Desktop Commander Remote through a custom connector when the feat
 
 The connector can send information from Gemini to Desktop Commander Remote and invoke the tools exposed by the connected device. It can access files in the folders mounted into the sandbox with their configured permissions. Use this project's console to start the sandbox device; the host installation commands in the [upstream Gemini guide](https://desktopcommander.app/help/getting-started/connect-to-gemini) are for running Desktop Commander directly on the host, outside this sandbox.
 
-Custom connectors require an eligible personal Google Account and supported settings; work and school Google Accounts are not eligible (see [Google's custom apps eligibility guide](https://support.google.com/gemini/answer/17209137)). A connection error or delayed response does not prove an operation did not run: inspect the actual result before retrying writes or deletes. The [README](../README.md#platform-status) records the scope and limits of the Gemini checks performed so far.
+Custom connectors require an eligible personal Google Account and supported settings; work and school Google Accounts are not eligible (see [Google's custom apps eligibility guide](https://support.google.com/gemini/answer/17209137)). If Gemini reports a connection error or timeout, check the target folder before retrying writes or deletes—the tool call may still have completed inside the container. See the [README](../README.md#platform-status) for recorded Gemini test notes.
 
 ## Upgrading and revoking authorization
 
@@ -210,7 +210,7 @@ Containers do not inherit the host's system proxy. If you need one, open **Netwo
 - Alternatively, copy `.env.example` to `.env` and set `REMOTE_DEVICE_HTTP_PROXY` / `REMOTE_DEVICE_HTTPS_PROXY`.
 - CLI: `--proxy project|direct|system|manual` on `build` or `start`. `manual` reads the URL without echo; never put a URL containing credentials on the command line.
 
-Proxy variables are visible in the container configuration to anyone with Docker access on this machine. Remove or recreate the container to clear them. The proxy covers HTTP(S), `fetch()` and WebSocket traffic from Node.js; it is not a full-traffic proxy or an allowlist.
+Proxy variables are visible in the container configuration to anyone with Docker access on this machine; remove or recreate the container to clear them. Node.js applies this proxy to HTTP(S), `fetch()`, and WebSocket traffic; other container traffic still uses the default bridge directly.
 
 ## Container paths
 
@@ -223,21 +223,21 @@ Proxy variables are visible in the container configuration to anyone with Docker
 | `/var/lib/remote-device` | Device service only | Named volume holding the device session |
 | Root filesystem | Read-only | Image layer; system files are still readable |
 
-Writes to mounted folders are also limited by host file permissions. These limits describe the current pinned image. They do not protect against runtime vulnerabilities or container escape. `allowedDirectories` is not a boundary for terminal commands. See the [security model](SECURITY_MODEL.md).
+Host file permissions still apply to writes, and upstream `allowedDirectories` constrains only file tools (not shell commands). For full threat boundaries and runtime limits, see the [security model](SECURITY_MODEL.md).
 
 ## Common issues
 
 | Situation | What to do |
 |---|---|
 | macOS reports missing Node.js | Enter `y` in the launcher to open the official download page. Install Node.js 22.12.0+ using its macOS installer, close the old terminal window, and double-click `start.command` again. |
-| Launcher cannot find Docker | Follow the platform-specific official installation link shown by the launcher. On Windows, use Docker Desktop with WSL 2 / Linux containers. Start Docker Desktop, close the old window, and relaunch. If already installed, check `docker --version` and PATH in a new terminal. Dependent checks are skipped; this does not indicate broken project configuration. |
+| Launcher cannot find Docker | Follow the official installation link shown by the launcher. On Windows, use Docker Desktop with WSL 2 / Linux containers. Start Docker Desktop, close the old window, and relaunch. If already installed, check `docker --version` and PATH in a new terminal; remaining checks are skipped until Docker is available. |
 | Docker daemon unavailable | Start Docker Desktop, OrbStack or Docker Engine, check that `docker info` works, and try again. |
 | Image not built | Select **Prepare image**, then download or build. Development versions require a source build. |
 | Folder picker does not open | Restart the console from a terminal in your desktop session, not over SSH. |
 | Linux: mount refused | Give the folder to your primary group and grant group read/traverse (or write) access, or choose another folder. |
 | Device does not come online | Check **View logs**, `npm run remote-device:status`, and the [Desktop Commander device page](https://mcp.desktopcommander.app/). If your network needs a proxy, see [Network and proxies](#network-and-proxies). |
 | Gemini custom connector cannot be added | Custom connectors require an eligible personal Google Account (work and school accounts are not eligible); check [Google's custom apps eligibility guide](https://support.google.com/gemini/answer/17209137). If account linking has expired, start the custom connector flow again. See also the [upstream Gemini guide](https://desktopcommander.app/help/getting-started/connect-to-gemini). |
-| Gemini reports a failed or delayed operation | Check the targeted device and actual result before retrying. An error or delayed response does not establish that a write or delete did not run. |
+| Gemini reports a failed or delayed operation | Check the targeted device and folder before retrying—the tool call may have already completed. |
 | The page says status is unconfirmed | Check the terminal running the console. Do not stop the container just because the page lost contact. |
 
 Image downloads use the Docker daemon network and proxy settings. Console HTTP(S) proxy settings apply to builds and device operation. On download failure, check the logs, GHCR connectivity, package visibility, and release availability, then retry or build from source. The CLI download command is `npm run remote-device:pull`.

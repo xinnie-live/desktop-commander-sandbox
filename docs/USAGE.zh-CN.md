@@ -48,7 +48,7 @@ node scripts/console.mjs workspace list
 
 如果启动器仍找不到 Docker，在新开的 PowerShell 中依次运行 `docker --version`、`docker compose version`、`docker info`。第一条失败先检查安装或 PATH；只有第三条失败则先查看 Docker Desktop 的引擎状态。不必因此修改项目配置或额外安装 Linux。
 
-Windows 完整流程尚未完成实机验收；镜像构建成功或本机容器运行，不等于云端连接已经验证。
+Windows 端到端流程尚未在实机上验证；欢迎试过后提交 issue 反馈结果。
 
 ## 让本机 Agent 协助安装
 
@@ -89,7 +89,7 @@ npm run remote-device:dashboard   # 打印本机链接并在浏览器中打开
 2. 点“启动设备”。
 3. 需要配对时，打开“查看日志”→“打开授权页面”，在官方页面核对设备码并自行批准，再回到控制台点“我已完成授权，返回控制台”。
 
-控制台永远不会替你批准设备。“运行中”只表示本机容器在运行，控制台看不到设备是否已授权或在线，请到 ChatGPT、Claude、Gemini 或 Desktop Commander 设备页确认。设备状态卷有效时，之后启动通常会自动重连，不用再批准。
+控制台不会替你批准设备，“运行中”也只反映本机容器状态；请在 ChatGPT、Claude、Gemini 或 Desktop Commander 设备页确认设备在线。保存了设备状态后，后续启动通常会自动重连。
 
 “停止设备”会停止容器并断开远程工具，但保留设备状态、工具家目录卷和云端授权，下次启动会重连。停止不会撤销服务端授权。
 
@@ -97,7 +97,7 @@ npm run remote-device:dashboard   # 打印本机链接并在浏览器中打开
 
 ## 连接 Gemini
 
-Gemini 账号具备自定义连接器功能时，可以通过 Desktop Commander Remote 使用沙箱。先用本项目控制台启动设备；如需配对，按上面的步骤核对设备码并亲自批准，再到 [Desktop Commander 设备页](https://mcp.desktopcommander.app/)确认目标设备在线。控制台显示“运行中”只代表容器运行，不能单独证明云端授权或在线。使用连接器时请保持设备运行。
+Gemini 账号具备自定义连接器功能时，可以通过 Desktop Commander Remote 使用沙箱。先用本项目控制台启动设备，首次配对时核对设备码并亲自批准，再到 [Desktop Commander 设备页](https://mcp.desktopcommander.app/)确认设备在线。使用期间请保持容器运行。
 
 1. 在 Gemini 网页端打开 **Customize** → **Connectors** → **+ Custom**。MCP 服务器地址填 `https://mcp.desktopcommander.app/mcp`，可选的 Client ID 和 Client secret 留空。
 2. 阅读 Gemini 对自定义应用权限及数据共享的说明；同意后继续 Google 账号关联，在 Desktop Commander 登录与沙箱设备所用的**同一个账号**，并允许 Gemini 连接。按提示返回 Gemini，点击 **Connect** 保存连接器。Google 的关联会话可能几分钟后过期；如提示过期，从自定义连接器入口重新开始。
@@ -105,7 +105,7 @@ Gemini 账号具备自定义连接器功能时，可以通过 Desktop Commander 
 
 连接器可以向 Desktop Commander Remote 发送 Gemini 中的相关信息，并调用连接设备提供的工具；它能按配置的权限访问挂载进沙箱的文件夹。请通过本项目控制台启动沙箱设备；[上游 Gemini 指南](https://desktopcommander.app/help/getting-started/connect-to-gemini)中的宿主机安装命令会在沙箱外直接运行 Desktop Commander。
 
-自定义连接器需要符合条件的个人 Google 账号及对应设置，不支持工作或学校账号（见 [Google 自定义应用资格说明](https://support.google.com/gemini/answer/17209137)）。连接报错或响应延迟不代表操作一定没有执行，重试写入或删除前请先核对实际结果。目前已做的 Gemini 验证及其边界见 [README](../README.zh-CN.md#平台支持)。
+自定义连接器需要符合条件的个人 Google 账号及对应设置，不支持工作或学校账号（见 [Google 自定义应用资格说明](https://support.google.com/gemini/answer/17209137)）。如果 Gemini 提示连接错误或响应超时，重试写入或删除前请先核对目标目录——工具调用可能已在容器内执行完成。Gemini 测试记录见 [README](../README.zh-CN.md#平台支持)。
 
 ## 升级与撤销授权
 
@@ -210,7 +210,7 @@ npm run remote-device:logs -- show 0123456789abcdef   # 原样输出，未脱敏
 - 也可以把 `.env.example` 复制为 `.env`，设置 `REMOTE_DEVICE_HTTP_PROXY` / `REMOTE_DEVICE_HTTPS_PROXY`。
 - CLI：在 `build` 或 `start` 上加 `--proxy project|direct|system|manual`。`manual` 会隐藏输入；不要把带凭据的代理地址写在命令行里。
 
-本机任何有 Docker 权限的人都能在容器配置里看到代理变量，删除或重建容器才能清掉。代理覆盖 Node.js 的 HTTP(S)、`fetch()` 和 WebSocket 流量，不是全流量代理，也不是白名单。
+本机有 Docker 权限的用户都能在容器配置里看到代理变量，删除或重建容器即可清除。Node.js 会对 HTTP(S)、`fetch()` 和 WebSocket 流量应用该代理；容器内其他进程流量仍直接走默认 bridge。
 
 ## 容器路径
 
@@ -223,21 +223,21 @@ npm run remote-device:logs -- show 0123456789abcdef   # 原样输出，未脱敏
 | `/var/lib/remote-device` | 仅设备服务使用 | 保存设备会话的命名卷 |
 | 根文件系统 | 只读 | 镜像层；系统文件仍可读 |
 
-写入挂载目录还受宿主机文件权限限制。这些限制只描述当前固定版本的镜像，不能防御运行时漏洞或容器逃逸。`allowedDirectories` 不是终端命令的权限边界。详见[安全模型](SECURITY_MODEL.zh-CN.md)。
+写入挂载目录同时受宿主机文件权限限制；上游 `allowedDirectories` 仅约束文件类工具（不约束终端命令）。完整的威胁边界与运行时限制见[安全模型](SECURITY_MODEL.zh-CN.md)。
 
 ## 常见问题
 
 | 情况 | 处理 |
 |---|---|
 | macOS 提示缺少 Node.js | 在启动器输入 `y` 打开官方下载页，安装 Node.js 22.12.0+ 的 macOS 安装包，关闭旧终端窗口后重新双击 `start.command`。 |
-| 启动器找不到 Docker | 按启动器显示的当前系统官方链接安装 Docker。Windows 选择 Docker Desktop + WSL 2 / Linux 容器；安装后启动 Docker Desktop，关闭旧窗口并重新双击启动器。已经安装时，在新终端检查 `docker --version` 和 PATH。后续检查会跳过，不表示项目配置损坏。 |
+| 启动器找不到 Docker | 按启动器显示的官方链接安装 Docker。Windows 选择 Docker Desktop + WSL 2 / Linux 容器；安装后启动 Docker Desktop，关闭旧窗口再重新双击启动器。已安装时，在新终端检查 `docker --version` 和 PATH；在 Docker 就绪前其余检查会自动跳过。 |
 | Docker daemon 不可用 | 启动 Docker Desktop、OrbStack 或 Docker Engine，确认 `docker info` 能运行后重试。 |
 | 镜像未构建 | 点“准备镜像”，选择下载或源码构建；开发版只能从源码构建。 |
 | 文件夹选择器打不开 | 从桌面会话的终端重新启动控制台，不要通过 SSH。 |
 | Linux：挂载被拒绝 | 把文件夹交给你的主组，并给组读取/进入（或写入）权限，或换一个文件夹。 |
 | 设备一直不上线 | 查看“查看日志”、`npm run remote-device:status` 和 [Desktop Commander 设备页](https://mcp.desktopcommander.app/)。网络需要代理时见[网络与代理](#网络与代理)。 |
 | 无法添加 Gemini 自定义连接器 | 自定义连接器需要符合条件的个人 Google 账号，不支持工作或学校账号，请核对 [Google 自定义应用资格说明](https://support.google.com/gemini/answer/17209137)；账号关联过期时重新开始连接。另见[上游 Gemini 指南](https://desktopcommander.app/help/getting-started/connect-to-gemini)。 |
-| Gemini 操作报错或响应延迟 | 重试前核对目标设备和实际结果；报错或延迟不代表写入或删除一定没有执行。 |
+| Gemini 操作报错或响应延迟 | 重试前先核对目标设备与文件夹结果——工具调用可能已经执行完成。 |
 | 页面显示状态待确认 | 检查运行控制台的终端；不要因为页面失联就停止容器。 |
 
 镜像下载使用 Docker daemon 的网络和代理设置，控制台的 HTTP(S) 代理选项用于构建和设备运行。下载失败可查看日志，检查 GHCR 连通性、镜像是否已公开和对应版本是否已发布，再重试或选择源码构建。CLI 下载命令为 `npm run remote-device:pull`。

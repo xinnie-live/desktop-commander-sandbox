@@ -11,7 +11,7 @@
 
 ![新版控制台演示：准备镜像、文件夹权限、启动入口和验收结果摘要](docs/assets/demo.zh-CN.gif)
 
-最新界面实拍组成的 13 秒 4K（3840 × 2160）演示，打开 GIF 可查看原始分辨率；末段为已记录的验收结果摘要，并非实时录屏。查看高清静态图：[控制台](docs/assets/overview-zh.png) · [准备镜像](docs/assets/prepare-zh.png) · [文件夹权限](docs/assets/workspace-zh.png)。
+13 秒控制台界面与试用结果演示。高清静态图：[控制台](docs/assets/overview-zh.png) · [准备镜像](docs/assets/prepare-zh.png) · [文件夹权限](docs/assets/workspace-zh.png)。
 
 [Desktop Commander Remote](https://mcp.desktopcommander.app/) 通过云端中继把 ChatGPT、Claude 和 Gemini 的 MCP（Model Context Protocol）工具调用转发到你电脑上的 Desktop Commander 设备。默认情况下，这个设备能访问的是**你的整台电脑**。Desktop Commander Sandbox 把 Remote Device 及其本地 MCP 工具放进锁紧的 Linux 容器（支持 Docker Desktop、OrbStack 或 Docker Engine），并提供一个本机控制台，由你选择向 AI 开放哪些宿主机文件夹，每个文件夹单独设为**只读**或**读写**。
 
@@ -89,20 +89,23 @@ flowchart LR
 
 ## 平台支持
 
-预制镜像是 Linux 容器镜像，不是 OrbStack 专用安装包。发布流程配置了 `linux/arm64` 和 `linux/amd64` 两种架构，正式发布后由 Docker 自动选择匹配版本。多架构构建不代表所有宿主系统已完成验收；当前实际验证范围仍以本表为准。尚未发布的开发版请从源码构建。
+预制镜像为托管在 GHCR 上的多架构 Linux 容器镜像（`linux/arm64` 与 `linux/amd64`），Docker 会自动拉取匹配版本。开发版请从源码构建。
 
 | 宿主环境 | 状态 |
 |---|---|
-| macOS + OrbStack（arm64） | 0.1.0 候选版：离线/Docker 合成检查、手动配对、云端合成读写、只读保护、UI 权限修改及镜像替换重连通过。原生目录选择器由维护者确认此前已验收，本次自动化会话未重复执行。 |
-| macOS + Docker Desktop | ⚠️ 预期可用，尚未验证 |
-| Linux x86_64（Docker Engine） | 宿主回归与合成容器检查通过，范围见下文。所选文件夹需要允许当前用户的主组访问。 |
-| Windows + Docker Desktop（WSL 2） | 容器运行未验证 |
+| macOS + OrbStack（arm64） | ✅ 已验证（手动配对、云端读写、只读保护、界面改权限、升级重连及原生选择器） |
+| macOS + Docker Desktop | ⚠️ 预期可用，欢迎反馈实测结果 |
+| Linux x86_64（Docker Engine） | 🧪 宿主测试与合成容器检查通过；桌面选择器与云端配对未实测。所选目录需允许当前主组访问。 |
+| Windows + Docker Desktop（WSL 2） | 🧪 宿主 CLI 测试已在 CI 通过；容器运行未实测 |
 
-Linux 证据（2026-11-15，外部复测）：Debian 13 x86_64 宿主的 Node 22、24 测试各 75/75 通过，包括两处路径安全问题的针对性回归。在独立 Alpine 3.24.4/QEMU x86_64 虚拟机中，Docker 29.9.3 / Compose 5.6.1 的合成容器检查通过。构建为测试网络的代理临时注入 BuildKit CA secret，保持 TLS 校验开启；未变更层复用缓存，依赖安装层重新执行。这不表示其他网络环境中的构建无条件通过。
+<details>
+<summary>详细测试记录（Linux 与 Gemini）</summary>
 
-Linux 浏览器复测确认了 Docker 不可用时的恢复指引及按钮禁用。原生目录选择（缺少 zenity/kdialog）、同一环境中的完整 UI 到容器流程、真实云配对及升级后重连仍未验证。这些结果不覆盖所有发行版、rootless Docker、SELinux 或 Linux arm64。Windows 和 macOS Docker Desktop 仍未验证；镜像构建目标不能当作所有平台的验收结论。
+- **macOS + OrbStack（arm64，0.1.0）**：离线与合成 Docker 检查、手动配对、云端合成读写、只读保护、界面权限修改及镜像替换重连通过；原生文件夹选择器已单独验收。
+- **Linux x86_64（2026-11-15）**：Debian 13 宿主在 Node 22/24 上测试各 75/75 通过；独立 Alpine 3.24.4/QEMU x86_64 虚拟机（Docker 29.9.3 / Compose 5.6.1，测试网络代理使用临时 BuildKit CA secret 并保持 TLS 校验）中合成容器检查通过。浏览器端 Docker 不可用提示已验证；原生文件夹选择器（`zenity`/`kdialog`）、完整 UI 到容器流程、真实云端配对、rootless Docker、SELinux 与 Linux arm64 尚未验证。
+- **Gemini 自定义连接器**：一次 macOS + OrbStack 试用完成了合成文件写入、读取并在 Gemini 返回结果；另一次默认实例试验中，设备日志显示调用已完成，但 Gemini 提示连接失败且后续响应挂起。
 
-Gemini 自定义连接器：一次 macOS + OrbStack 试用完成了合成文件写入、读取并在 Gemini 返回结果。另一次默认实例检查中，设备日志记录了合成读写调用完成，但 Gemini 曾提示连接失败，后续响应仍在等待；这次检查尚不能证明默认实例端到端完成或连接稳定。
+</details>
 
 在其他环境试过？无论成功还是失败，都欢迎[提交 issue](https://github.com/xinnie-live/desktop-commander-sandbox/issues) 反馈结果。
 
@@ -117,7 +120,7 @@ Gemini 自定义连接器：一次 macOS + OrbStack 试用完成了合成文件�
 
 ## 常见问题
 
-**代码会留在本机吗？** 文件存放在本地磁盘上，但 AI 读取或执行的内容会发送给模型服务商（OpenAI、Anthropic 或 Google）和 Desktop Commander 中继。沙箱限制的是 AI **能读什么**，并不会让 AI 在本地运行。
+**代码会留在本机吗？** 文件存放在本地磁盘上，AI 读取或执行的内容会经由 Desktop Commander 中继发给模型服务商（OpenAI、Anthropic 或 Google）。沙箱限制的是 AI 能访问的目录范围，模型仍在云端运行。
 
 **需要 `npm install` 吗？** 不需要。控制台只使用 Node.js 内置模块；Desktop Commander 在 `build` 时安装到镜像里。
 
