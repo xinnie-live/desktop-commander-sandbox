@@ -195,6 +195,8 @@ npm run remote-device:logs -- show 0123456789abcdef   # raw, unredacted output
 
 **Separate device instances.** `--project <name>` selects an entirely separate device state and tool home volume, for example `npm run remote-device:status -- --project demo`. You do not need it for everyday workspace switching. The default project is `desktop-commander-sandbox-local`. When the console runs with `--project` or `REMOTE_DEVICE_PROJECT`, web workspace switching is disabled.
 
+If another controller deletes the workspace profile while an explicitly selected project is running, the original console can still show the container state and stop the device. Select an existing workspace when opening the console for the next start.
+
 To erase the local device session and tool home, stop the device, then remove that project's volumes with `docker compose -p <project> down --volumes`. This does not revoke the service-side authorization.
 
 ## Network and proxies

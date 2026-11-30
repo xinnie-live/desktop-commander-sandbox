@@ -620,13 +620,13 @@ async function refreshExternalWorkspaceProfiles() {
   // it remains merged in savedWorkspaceProfiles until saved or externally deleted
   // (and is persisted if another profile mutation is saved from this session).
   if (!diskProfiles || JSON.stringify(diskProfiles) === persistedProfileRevision) return false;
-  if (workspaceTransition || activeJob || activePickerChild) throw new Error('另一控制进程已修改工作区；请先完成当前设备操作或文件夹选择，再重试。');
   const workspace = EXPLICIT_WORKSPACE || diskProfiles.activeWorkspace;
   const previousDiskProfiles = persistedProfileRevision ? JSON.parse(persistedProfileRevision) : null;
   const unsavedSelection = EXPLICIT_WORKSPACE && !previousDiskProfiles?.workspaces[workspace]
     && !diskProfiles.deletedWorkspaces.includes(workspace);
   const profile = diskProfiles.workspaces[workspace] || (unsavedSelection && savedWorkspaceProfiles.workspaces[workspace]);
-  if (!profile) throw new Error('当前指定的工作区已被另一控制进程删除；请重新启动控制台。');
+  if (!profile) throw new Error('当前工作区已被另一控制进程删除。下次启动设备前，请用现有工作区重新打开控制台。');
+  if (workspaceTransition || activeJob || activePickerChild) throw new Error('另一控制进程已修改工作区；请先完成当前设备操作或文件夹选择，再重试。');
   const selection = await identifyWorkspaceDirectory(WORKSPACE_ROOT, profile.directory, { allowMissing: true, allowInaccessible: true });
   persistedProfileRevision = JSON.stringify(diskProfiles);
   savedWorkspaceProfiles = diskProfiles.workspaces[workspace]
@@ -1859,15 +1859,25 @@ async function startDashboard({ openBrowser = true } = {}) {
         return;
       }
 
-      try {
-        const changedExternally = await refreshExternalWorkspaceProfiles();
-        if (changedExternally && req.method !== 'GET') {
-          json(res, 409, { error: '工作区已被另一控制进程修改，当前草稿已重置。请检查最新清单后重试。' });
-          return;
+      // An explicitly selected Compose project can still be inspected and
+      // stopped if its workspace profile has changed or been removed.
+      const fixedProjectStop = WORKSPACE_SELECTION_LOCKED && req.method === 'POST' && url.pathname === '/api/stop';
+      const fixedProjectStatus = WORKSPACE_SELECTION_LOCKED && req.method === 'GET' && url.pathname === '/api/status';
+      let workspaceError = '';
+      if (!fixedProjectStop) {
+        try {
+          const changedExternally = await refreshExternalWorkspaceProfiles();
+          if (changedExternally && req.method !== 'GET') {
+            json(res, 409, { error: '工作区已被另一控制进程修改，当前草稿已重置。请检查最新清单后重试。' });
+            return;
+          }
+        } catch (error) {
+          if (!fixedProjectStatus) {
+            json(res, 503, { error: error.message });
+            return;
+          }
+          workspaceError = error.message;
         }
-      } catch (error) {
-        json(res, 503, { error: error.message });
-        return;
       }
 
       if (req.method === 'POST' && url.pathname === '/api/authorization-dismiss') {
@@ -1899,7 +1909,7 @@ async function startDashboard({ openBrowser = true } = {}) {
       if (req.method === 'GET' && url.pathname === '/api/status') {
         try {
           const status = await readProjectStatus();
-          json(res, 200, { status, job: publicJob(latestJob), workspaceRevision });
+          json(res, 200, { status, job: publicJob(latestJob), workspaceRevision, ...(workspaceError ? { workspaceError } : {}) });
         } catch (error) {
           json(res, 503, { error: `Docker 状态读取失败：${error.message}`, job: publicJob(latestJob) });
         }
@@ -2148,6 +2158,7 @@ async function startDashboard({ openBrowser = true } = {}) {
         }
         try {
           const action = url.pathname.slice('/api/'.length);
+          if (action === 'stop' && url.search) throw new Error('此操作不接受额外参数。');
           const body = await readSmallJsonBody(req, action === 'proxy' ? 2048 : 128);
           if (action === 'proxy') {
             if (Object.keys(body).some((key) => !['mode', 'proxyUrl'].includes(key))) {

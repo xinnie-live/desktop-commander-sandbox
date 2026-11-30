@@ -271,14 +271,16 @@ function renderJob(job) {
   buildButton.classList.toggle('button-secondary', !showBuild);
   startButton.classList.toggle('button-primary', showStart);
   startButton.classList.toggle('button-secondary', !showStart);
-  startButton.disabled = statusUnavailable || actionInProgress || busy || currentProjectState === 'running';
-  for (const button of [startButton, buildButton, stopButton, $('#image-options-button'), $('#source-build-button'), $('#download-image-button')]) {
-    button.title = statusUnavailable ? $('#build-guide').textContent : '';
+  const startBlocked = statusUnavailable || Boolean(workspaceStatusError);
+  startButton.disabled = startBlocked || actionInProgress || busy || currentProjectState === 'running';
+  for (const button of [startButton, buildButton, $('#image-options-button'), $('#source-build-button'), $('#download-image-button')]) {
+    button.title = statusUnavailable ? $('#build-guide').textContent : workspaceStatusError;
   }
-  buildButton.disabled = statusUnavailable || actionInProgress || busy;
+  stopButton.title = statusUnavailable ? $('#build-guide').textContent : '';
+  buildButton.disabled = startBlocked || actionInProgress || busy;
   $('#image-options-button').hidden = !currentImagesReady || currentProjectState === 'running';
-  $('#image-options-button').disabled = statusUnavailable || actionInProgress || busy;
-  $('#source-build-button').disabled = statusUnavailable || actionInProgress || busy || currentProjectState === 'running';
+  $('#image-options-button').disabled = startBlocked || actionInProgress || busy;
+  $('#source-build-button').disabled = startBlocked || actionInProgress || busy || currentProjectState === 'running';
   stopButton.disabled = statusUnavailable || actionInProgress || (busy && !activeStart) || (['stopped', 'not-created'].includes(currentProjectState) && !activeStart);
   updateManagementControls();
   updateResourceControls();
@@ -330,6 +332,7 @@ function renderJob(job) {
 let currentProjectState = 'unknown';
 let lastStatusConfirmedAt = null;
 let statusUnavailable = false;
+let workspaceStatusError = '';
 
 function renderStatusFreshness() {
   const label = $('#status-freshness');
@@ -353,9 +356,10 @@ function renderStatusFreshness() {
 }
 
 
-function renderStatus(status, job) {
+function renderStatus(status, job, workspaceError = '') {
   const overview = $('.overview');
   statusUnavailable = false;
+  workspaceStatusError = workspaceError;
   lastStatusConfirmedAt = new Date();
   renderStatusFreshness();
   currentProjectState = status.state;
@@ -363,8 +367,8 @@ function renderStatus(status, job) {
   $('#build-guide').textContent = currentImagesReady
     ? '镜像已就绪。点击“启动设备”；首次连接时按提示完成官方授权。'
     : '第 1 步：准备镜像（下载或源码构建，二选一）。完成后再启动设备。';
-  $('#build-guide').hidden = status.state === 'running';
-  $('#download-image-button').disabled = status.imageDownloadAvailable !== true;
+  $('#build-guide').hidden = status.state === 'running' || Boolean(workspaceStatusError);
+  $('#download-image-button').disabled = Boolean(workspaceStatusError) || status.imageDownloadAvailable !== true;
   $('#development-image-note').hidden = status.imageDownloadAvailable === true;
   overview.dataset.state = status.state === 'running' ? 'running' : status.state === 'partial' ? 'partial' : 'stopped';
   const stateLabel = status.state === 'running' ? '设备运行中' : status.state === 'partial' ? '设备状态异常' : '设备已停止';
@@ -1591,7 +1595,7 @@ async function refresh() {
   try {
     const data = await api('/api/status');
     statusReceived = true;
-    renderStatus(data.status, data.job);
+    renderStatus(data.status, data.job, data.workspaceError);
     let workspaceChanged = false;
     if (Number.isSafeInteger(data.workspaceRevision)) {
       if (lastWorkspaceRevision !== null && data.workspaceRevision !== lastWorkspaceRevision) {
@@ -1602,10 +1606,14 @@ async function refresh() {
       lastWorkspaceRevision = data.workspaceRevision;
     }
     if (data.status.state === 'running') {
-      if (!lastResourcePollAt || Date.now() - lastResourcePollAt >= 10_000) refreshResourceMetrics();
+      if (!workspaceStatusError && (!lastResourcePollAt || Date.now() - lastResourcePollAt >= 10_000)) refreshResourceMetrics();
     } else {
       lastResourcePollAt = 0;
       renderResourceSnapshot({ running: false });
+    }
+    if (workspaceStatusError) {
+      showNotice(translateText(workspaceStatusError, languagePicker.language));
+      return;
     }
     await refreshOutput();
     if (data.status.state === 'running' && !workspaceChanged) showNotice('', false);

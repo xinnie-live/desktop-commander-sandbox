@@ -15,7 +15,7 @@ function fixture() {
     if (!nodes.has(selector)) nodes.set(selector, { textContent: '', hidden: false, dataset: {}, classList: { toggle() {} }, setAttribute() {} });
     return nodes.get(selector);
   };
-  const state = { failStatus: false, failOutput: false, notices: [], reads: 0 };
+  const state = { failStatus: false, failOutput: false, workspaceError: '', notices: [], reads: 0 };
   const context = vm.createContext({
     $: element, Date, translateText,
     languagePicker: { language: 'en' },
@@ -29,7 +29,7 @@ function fixture() {
     async api() {
       state.reads++;
       if (state.failStatus) throw new Error('Synthetic status unavailable');
-      return { status: { state: 'running', imagesReady: true, workspace: 'trial', project: 'trial', workspaceReadOnly: true } };
+      return { status: { state: 'running', imagesReady: true, workspace: 'trial', project: 'trial', workspaceReadOnly: true }, workspaceError: state.workspaceError };
     },
     async refreshOutput() { if (state.failOutput) throw new Error('Synthetic log unavailable'); },
   });
@@ -68,6 +68,17 @@ test('a log request failure does not invalidate a successfully read container st
   assert.equal(f.state.notices.at(-1), 'Synthetic log unavailable');
 });
 
+test('a fixed project keeps its confirmed container state when its workspace cannot refresh', async () => {
+  const f = fixture();
+  f.state.workspaceError = 'Synthetic workspace deleted';
+  f.state.failOutput = true;
+  await f.refresh();
+  assert.equal(f.element('.overview').dataset.state, 'running');
+  assert.equal(f.element('#status-freshness').hidden, true);
+  assert.equal(f.element('#build-guide').hidden, true);
+  assert.equal(f.state.notices.at(-1), 'Synthetic workspace deleted');
+});
+
 test('first status failure and language changes never invent a last-confirmed time', async () => {
   const f = fixture();
   f.state.failStatus = true;
@@ -84,7 +95,7 @@ test('run history refreshes on job transitions even when the output cursor alrea
   const node = () => ({ hidden: false, disabled: false, textContent: '', classList: { toggle() {} } });
   const context = vm.createContext({
     $: (selector) => { if (!labels.has(selector)) labels.set(selector, node()); return labels.get(selector); }, Date, languagePicker: { language: 'en' },
-    currentProjectState: 'running', currentImagesReady: true, actionInProgress: false, statusUnavailable: false,
+    currentProjectState: 'running', currentImagesReady: true, actionInProgress: false, statusUnavailable: false, workspaceStatusError: '',
     currentRunId: null, currentAuthorizationUrl: '', selectedRunId: null,
     logsDialog: { open: true }, outputState: node(),
     buildButton: node(), startButton: node(), stopButton: node(),
@@ -239,7 +250,7 @@ test('job polling accepts a cleared authorization URL rather than retaining the 
   const context = vm.createContext({
     $: (key) => { if (!nodes.has(key)) nodes.set(key, node()); return nodes.get(key); },
     Date, languagePicker: { language: 'en' }, currentProjectState: 'running',
-    currentImagesReady: true, actionInProgress: false, statusUnavailable: false,
+    currentImagesReady: true, actionInProgress: false, statusUnavailable: false, workspaceStatusError: '',
     currentRunId: null, currentAuthorizationUrl: '', currentAuthorizationVersion: 0,
     currentAuthorizationDismissed: false, selectedRunId: null, logsDialog: { open: false },
     outputState: node(), buildButton: node(), startButton: node(), stopButton: node(),
@@ -262,7 +273,7 @@ test('image preparation and device startup are sequential primary actions', () =
   const build = node(), start = node(), stop = node();
   const context = vm.createContext({
     $: key => { if (!nodes.has(key)) nodes.set(key, node()); return nodes.get(key); },
-    currentProjectState: 'stopped', currentImagesReady: false, actionInProgress: false, statusUnavailable: false,
+    currentProjectState: 'stopped', currentImagesReady: false, actionInProgress: false, statusUnavailable: false, workspaceStatusError: '',
     currentRunId: null, logsDialog: { open: false }, outputState: node(),
     buildButton: build, startButton: start, stopButton: stop,
     updateManagementControls() {}, updateResourceControls() {},
@@ -287,4 +298,11 @@ test('image preparation and device startup are sequential primary actions', () =
   context.statusUnavailable = false;
   vm.runInContext('renderJob(null)', context);
   assert.equal(stop.disabled, false);
+  context.workspaceStatusError = 'Synthetic workspace deleted';
+  vm.runInContext('renderJob(null)', context);
+  assert.equal(stop.disabled, false);
+  context.currentProjectState = 'stopped';
+  vm.runInContext('renderJob(null)', context);
+  assert.equal(start.disabled, true);
+  assert.equal(build.disabled, true);
 });

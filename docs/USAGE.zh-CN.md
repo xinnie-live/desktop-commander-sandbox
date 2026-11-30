@@ -195,6 +195,8 @@ npm run remote-device:logs -- show 0123456789abcdef   # 原样输出，未脱敏
 
 **独立设备实例**：`--project <名称>` 会选择另一套完全独立的设备状态和工具家目录卷，例如 `npm run remote-device:status -- --project demo`。日常切换工作区不需要它。默认项目名是 `desktop-commander-sandbox-local`。控制台以 `--project` 或 `REMOTE_DEVICE_PROJECT` 启动时，网页上的工作区切换会被禁用。
 
+如果独立实例运行期间，工作区档案被另一个控制进程删除，原控制台仍可显示容器状态并停止设备。下次启动设备前，请用一个现有工作区重新打开控制台。
+
 要清除本机设备会话和工具家目录，先停止设备，再运行 `docker compose -p <项目名> down --volumes` 删除该项目的数据卷。这不会撤销服务端授权。
 
 ## 网络与代理
